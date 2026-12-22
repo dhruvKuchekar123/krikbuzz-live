@@ -1,0 +1,11 @@
+.env*
+*.dpapi
+*.pem
+*.key
+*.pfx
+.npmrc
+.git/
+node_modules/
+client/dist/
+tools/
+docs/
