@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { prepareUsers } from './users.js'
 import { randomUUID } from 'node:crypto'
 import { isIPv4 } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -39,6 +40,7 @@ export async function connectDatabase(uri) {
   const db = mongoose.connection.db
   await db.command({ ping: 1 })
   console.log('MongoDB ping passed')
+  await prepareUsers()
 
   const checks = db.collection('deployment_checks')
   const probe = { _id: randomUUID() }

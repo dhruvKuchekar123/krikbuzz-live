@@ -1,4 +1,6 @@
 import express from 'express'
+import { authRouter } from './auth.js'
+import { users } from './users.js'
 import { fileURLToPath } from 'node:url'
 
 export const app = express()
@@ -8,6 +10,7 @@ app.get('/api/health', (_request, response) => {
   response.set('Cache-Control', 'no-store').json({ status: 'ok' })
 })
 
+app.use('/api', authRouter(users, process.env.JWT_SECRET?.trim()))
 app.use('/api', (_request, response) => {
   response.status(404).json({ error: 'Route not found' })
 })
