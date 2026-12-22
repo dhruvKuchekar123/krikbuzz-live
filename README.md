@@ -57,4 +57,5 @@ Run `npm test` without network access. With MONGODB_URI in the shell, run
 the local URI points to the same Krikbuzz database as the deployed service. The checks
 create a temporary fan and admin with random credentials and remove them in cleanup.
 
-See the [deployment notes](docs/HOSTING.md), [roadmap](docs/ROADMAP.md) and [API contract](docs/API.md).
+See the [AI capacity tests](docs/AI-CAPACITY.md), [deployment notes](docs/HOSTING.md),
+[roadmap](docs/ROADMAP.md) and [API contract](docs/API.md).
