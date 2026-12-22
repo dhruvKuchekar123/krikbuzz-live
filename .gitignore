@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+.env*
+!.env.example
+*.dpapi
+*.pem
+*.key
+*.pfx
+.npmrc
+*.log
+.railway/
+*.local
