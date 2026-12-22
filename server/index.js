@@ -1,7 +1,7 @@
 import { app } from './app.js'
 import { createServer } from 'node:http'
 import { attachSockets } from './sockets.js'
-import { connectDatabase } from './database.js'
+import { startDatabase } from './database.js'
 
 const port = Number(process.env.PORT ?? 3000)
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
@@ -16,9 +16,7 @@ server.listen(port, host, () => {
 })
 
 if (process.env.MONGODB_URI) {
-  connectDatabase(process.env.MONGODB_URI).catch(error => {
-    console.error('Database startup failed', error.name, error.code)
-  })
+  startDatabase(process.env.MONGODB_URI.trim())
 } else {
   console.warn('Database not configured')
 }
