@@ -1,7 +1,8 @@
 # Krikbuzz Live
 
-Step 1.3 provides a local server status page and a public health endpoint.
-Match features and hosted deployment are pending.
+Step 1.4 provides a [hosted status page](https://krikbuzz-live-production-7ddbf1ef.up.railway.app/),
+HTTP health, a WebSocket transport check and a MongoDB startup check.
+Match simulation and ball replay are pending.
 
 ## Run locally
 
@@ -18,7 +19,8 @@ Open [the status page](http://localhost:3000/) or [the health endpoint](http://l
 Stop the server with Ctrl+C. Rebuild after changing the client and restart after changing the server.
 
 Express serves the React build and API on the same port. Set PORT in the environment
-or in an optional root .env file to override 3000. No credentials are needed for this step.
+or in an optional root .env file to override 3000. Health and socket checks work without credentials.
+Set MONGODB_URI only on the server to enable the Atlas startup check on the krikbuzz database.
 Keep real credentials out of .env.example and client code.
 
 ## Checks
@@ -32,4 +34,11 @@ the cached lockfile packages succeeded, both HTTP tests passed, and Vite built t
 client. The server on a custom port returned HTTP 200 for the page, JavaScript,
 CSS and health route with the exact health body `{"status":"ok"}`.
 
-See the [roadmap](docs/ROADMAP.md) and [API contract](docs/API.md).
+Run the transport checks against a running local server or the hosted service.
+
+```sh
+node tools/check-service.js
+node tools/check-service.js https://krikbuzz-live-production-7ddbf1ef.up.railway.app
+```
+
+See the [deployment notes](docs/HOSTING.md), [roadmap](docs/ROADMAP.md) and [API contract](docs/API.md).

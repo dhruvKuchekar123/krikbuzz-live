@@ -14,9 +14,20 @@ Recorded on 22 December 2026 for Day 1, Step 1.2.
 
 ## Current state
 
-Railway issued the domain. TLS verification succeeded. The health endpoint returned HTTP 404 before any application deployment. The empty service showed offline. There is no connected repository, app deployment or production database credential yet.
+Step 1.4 deployed commit 6239121 via Railway CLI to the existing production service.
+The private GitHub remote and Railway CLI uploads are independent. A Git push alone does not deploy.
+Use railway up --detach --service krikbuzz-live from the linked project after verifying the current service and trial balance.
 
-## First deployment checklist
+- Deployment 45214917-e261-4d84-b4ea-988c1e29b0bf reached SUCCESS.
+- Public GET /api/health returned HTTP 200 and exactly {"status":"ok"}.
+- Two WSS connections to /ws?matchId=demo passed with since=0 and since=100, a connected frame, ping/pong and normal close. No ball replay or load claim is implied.
+- Railway logs confirmed an Atlas ping, committed insert/read/delete transaction and cleanup in deployment_checks. HTTP health does not indicate database readiness.
+- Local Mongoose CRUD and transaction checks passed. The separate mongosh 2.5.5 diagnostic passed all nine checks on retry after an initial TLS alert. The public status page returned HTTP 200.
+- The existing krikbuzz_app account is restricted to readWrite on krikbuzz and shared with the local setup. Move production to separate credentials before handling real fan data.
+- PC and observed Railway outbound IPv4 entries expire after one week. Check access before judging and after redeploys. The service retries database startup and reports the observed IP in private logs on the first three failures. Verify any new address before allowing it. Never enable global access.
+- The idle simulator and 50-client delivery tests require Day 2 functionality.
+
+## Original deployment checklist
 
 1. Keep the workspace on a zero-charge plan. Check trial restrictions and remaining credits before deploying. Never enable paid usage or automatic top-ups.
 2. Initialize the application and Git repository. Exclude local credentials, environment files and test secrets. Connect only the intended repository or use a scoped CLI deployment.
