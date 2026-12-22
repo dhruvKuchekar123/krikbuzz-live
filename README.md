@@ -41,4 +41,20 @@ node tools/check-service.js
 node tools/check-service.js https://krikbuzz-live-production-7ddbf1ef.up.railway.app
 ```
 
+## Step 1.5 authentication
+
+Set MONGODB_URI and a random JWT_SECRET of at least 32 bytes in the server environment
+or ignored root .env. Use separate secrets for local and production. Restart after changes.
+The API waits for the unique normalized email index before accepting signups. Passwords
+use bcrypt cost 12. Send the JWT as a bearer token to GET /api/auth/me.
+
+To create a new admin, supply ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD through a trusted
+local environment with MONGODB_URI, then run `npm run seed:admin`. Clear the admin variables
+afterwards. This command only inserts new accounts. There is no default admin password.
+
+Run `npm test` without network access. With MONGODB_URI in the shell, run
+`node tools/check-auth.js` to test a local server against Atlas. Add `--live` only when
+the local URI points to the same Krikbuzz database as the deployed service. The checks
+create a temporary fan and admin with random credentials and remove them in cleanup.
+
 See the [deployment notes](docs/HOSTING.md), [roadmap](docs/ROADMAP.md) and [API contract](docs/API.md).

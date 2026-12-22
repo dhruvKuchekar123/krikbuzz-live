@@ -28,7 +28,8 @@ export async function verifyFan(call, fan) {
     call('auth/signup', null, fan),
     call('auth/signup', null, { ...fan, email: ' ' + email.toUpperCase() + ' ', name: ' ' + name + ' ' })
   ])
-  assert.deepEqual(results.map(r => r.status).sort(), [201, 409])
+  const statuses = results.map(r => r.status).sort()
+  assert.deepEqual(statuses, [201, 409], 'Concurrent signup returned ' + statuses.join(','))
   const created = results.find(r => r.status === 201)
   assert.ok(created.token && created.user.id)
   const expected = { id: created.user.id, email, name, role: 'fan' }

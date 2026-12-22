@@ -11,6 +11,7 @@ Use one public HTTPS origin. Request and response bodies use JSON. Protected rou
 | GET /api/health | Public | None | 200 exactly {"status":"ok"} |
 | POST /api/auth/signup | Public | email, password, name | 201 with token and user. Reject client-supplied roles. |
 | POST /api/auth/login | Public | email, password | 200 with token and user |
+| GET /api/auth/me | Fan or admin | Bearer token | 200 with the current public user from the database |
 | GET /api/matches | Public | None | 200 with matches array containing demo, current score, cycle, innings, lastSeq and openPrediction |
 | GET /api/matches/:id/balls?since=100 | Public | Exclusive non-negative integer cursor | 200 with balls array containing every stored ball after 100 in ascending order. Empty array if caught up. |
 | POST /api/matches/:id/predictions | Fan or admin | innings, over, bucket | 201 with prediction and pending status |
@@ -20,6 +21,15 @@ Use one public HTTPS origin. Request and response bodies use JSON. Protected rou
 | POST /api/matches/:id/simulate | Admin | Empty body allowed | 200 with matchId, running and lastSeq. Ensure exactly one active simulator. Repeated requests are safe. |
 
 Replace :id with demo. Token responses contain a signed expiring JWT and public user fields id, email, name and role. Never return a password hash. Logout removes the local session. A rejected or expired token prompts login again.
+
+### Step 1.5 implementation
+
+Send JSON with exactly the signup or login fields above. The server lowercases and trims
+email and trims names. Password whitespace is preserved. Signup always creates a fan.
+The access token expires in 24 hours. Supply it as `Authorization: Bearer <token>`.
+Only the database supplies the current role. Requests without a valid session receive
+401 and authenticated fans receive 403 on simulate. For now, an authorized admin reaches
+503 SIMULATOR_PENDING on demo until Step 2.2 implements the success response above.
 
 ## Payload examples
 

@@ -1,10 +1,12 @@
 import { randomBytes } from 'node:crypto'
 import { once } from 'node:events'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import assert from 'node:assert/strict'
 import mongoose from 'mongoose'
 import bcrypt from 'bcryptjs'
 import { connectDatabase } from '../server/database.js'
-import { createUser, credentials, users } from '../server/users.js'
+import { users } from '../server/users.js'
 import { fixture, requests, verifyAdmin, verifyFan } from './auth-contract.js'
 
 const remote = process.argv.includes('--live')
@@ -12,6 +14,11 @@ const fan = fixture()
 const admin = fixture()
 let server
 let collection
+function seed(account) {
+  return promisify(execFile)(process.execPath, ['tools/seed-admin.js'], {
+    env: { ...process.env, ADMIN_EMAIL: account.email, ADMIN_NAME: account.name, ADMIN_PASSWORD: account.password }
+  })
+}
 try {
   await connectDatabase(process.env.MONGODB_URI)
   collection = mongoose.connection.db.collection('users')
@@ -28,11 +35,14 @@ try {
   const stored = await users.byEmail(fan.email)
   assert.ok(stored && !stored.password && await bcrypt.compare(fan.password, stored.passwordHash))
   console.log('PASS fan contract, concurrent signup, stored bcrypt hash and access checks')
-  await createUser(users, credentials(admin, true), 'admin')
+  await assert.rejects(seed(fan), error => error.stderr.includes('Existing account unchanged.'))
+  assert.equal((await users.byEmail(fan.email)).role, 'fan')
+  await seed(admin)
   await verifyAdmin(call, admin)
   console.log('PASS seeded admin login and permission gate')
 } catch (error) {
-  console.error('Check failed', error.name, error.code, error.message.match(/^\S+ returned \d{3}$/)?.[0] || '')
+  const status = error.message.match(/^(?:Concurrent signup|\S+) returned \d{3}(?:,\d{3})?/)?.[0]
+  console.error('Check failed', error.name, error.code, status || '')
   process.exitCode = 1
 } finally {
   server?.close()

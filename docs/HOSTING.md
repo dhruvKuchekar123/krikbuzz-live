@@ -12,7 +12,21 @@ Recorded on 22 December 2026 for Day 1, Step 1.2.
 | Deployment health check | GET /api/health |
 | Account | Trial, 30 days or USD 5 in remaining credits at setup, whichever runs out first |
 
-## Current state
+## Step 1.5 authentication
+
+Railway deployment 4659e80a-f857-4298-87e6-278da79fa8cf runs app commit f2fc00b.
+JWT_SECRET was configured in the service. The outbound address changed on deployment.
+The old Railway entry was replaced with a verified single IPv4 entry for one week.
+The first live auth check failed before Atlas accepted the new address. The retry passed.
+
+- All six local test groups and the production client build passed.
+- The local and live Atlas checks verified concurrent signup (201 and 409), bcrypt storage,
+  login, rejected role input, current user, missing or invalid token (401), and fan denial (403).
+- The seed refused an existing fan. A fresh temporary admin signed in and reached the
+  permitted simulator branch (503 SIMULATOR_PENDING until Day 2). Test accounts were removed.
+- Public health and both WebSocket transport checks passed.
+
+## Step 1.4 deployment history
 
 Step 1.4 deployed commit 6239121 via Railway CLI to the existing production service.
 The private GitHub remote and Railway CLI uploads are independent. A Git push alone does not deploy.
