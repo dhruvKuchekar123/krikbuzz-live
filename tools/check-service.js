@@ -8,7 +8,10 @@ assert.equal(response.status, 200)
 assert.equal(await response.text(), '{"status":"ok"}')
 console.log('PASS health', response.url)
 
-for (const since of [0, 100]) {
+const snapshot = await fetch(new URL('/api/matches/demo', origin), { signal: AbortSignal.timeout(15000) })
+assert.equal(snapshot.status, 200)
+const { lastSeq } = await snapshot.json()
+for (const since of [Math.max(0, lastSeq - 1), lastSeq]) {
   const url = new URL('/ws?matchId=demo&since=' + since, origin)
   url.protocol = origin.protocol === 'https:' ? 'wss:' : 'ws:'
   const socket = new WebSocket(url, { handshakeTimeout: 15000 })

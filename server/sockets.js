@@ -1,17 +1,111 @@
-import { WebSocketServer } from 'ws'
+import { WebSocketServer, WebSocket } from 'ws'
+import mongoose from 'mongoose'
+import { ballEvents } from './ball-events.js'
+import { parseSince } from './matches.js'
 
-export function attachSockets(server) {
-  const hub = new WebSocketServer({ server, path: '/ws', maxPayload: 1024 })
-  hub.on('connection', (socket, request) => {
-    socket.on('error', () => socket.terminate())
-    const query = new URLSearchParams(request.url.split('?')[1])
-    const since = query.get('since')
-    if (query.get('matchId') !== 'demo' ||
-        (since !== null && (!/^\d+$/.test(since) || !Number.isSafeInteger(Number(since))))) {
-      socket.close(1008, 'Invalid subscription')
+const atlas = {
+  async head(matchId) {
+    const row = await mongoose.connection.db.collection('matches').findOne({ _id: matchId }, { projection: { lastSeq: 1 } })
+    if (!row) throw new Error('Match unavailable')
+    return row.lastSeq
+  },
+  history(matchId, since, head) {
+    return mongoose.connection.db.collection('balls').find({ matchId, seq: { $gt: since, $lte: head } },
+      { projection: { _id: 0 } }).sort({ seq: 1 }).batchSize(128)
+  }
+}
+
+export function attachSockets(server, store = atlas, events = ballEvents) {
+  const hub = new WebSocketServer({ noServer: true, maxPayload: 1024 })
+  const rooms = new Map()
+  server.on('upgrade', (req, stream, buffer) => {
+    if (!URL.canParse(req.url, 'http://localhost')) {
+      stream.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
       return
     }
-    socket.send(JSON.stringify({ type: 'connected', matchId: 'demo' }))
+    const url = new URL(req.url, 'http://localhost')
+    const id = url.searchParams.get('matchId')
+    const values = url.searchParams.getAll('since')
+    const since = values.length ? parseSince(values[0]) : undefined
+    let error
+    if (url.pathname !== '/ws' || id !== 'demo') error = '404 Not Found'
+    else if (values.length > 1 || since === null || url.searchParams.getAll('matchId').length !== 1) error = '400 Bad Request'
+    if (error) {
+      stream.end('HTTP/1.1 ' + error + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
+      return
+    }
+    hub.handleUpgrade(req, stream, buffer, socket => hub.emit('connection', socket, id, since))
   })
+
+  function sendLive(peer, seq, data) {
+    if (seq <= peer.last || peer.socket.readyState !== WebSocket.OPEN) return
+    if (seq !== peer.last + 1 || peer.socket.bufferedAmount > 256 * 1024) {
+      peer.socket.close(1013, 'Reconnect with your last sequence')
+      return
+    }
+    peer.socket.send(data)
+    peer.last = seq
+  }
+
+  function publish(ball) {
+    const room = rooms.get(ball.matchId)
+    if (!room) return
+    const data = JSON.stringify(ball)
+    for (const peer of room) {
+      if (peer.socket.readyState !== WebSocket.OPEN) continue
+      if (!peer.pending) sendLive(peer, ball.seq, data)
+      else if (peer.pending.size >= 256) peer.socket.close(1013, 'Replay again')
+      else peer.pending.set(ball.seq, data)
+    }
+  }
+  events.on('ball', publish)
+  hub.on('connection', async (socket, id, since) => {
+    const room = rooms.get(id) ?? new Set()
+    rooms.set(id, room)
+    const peer = { socket, last: since, pending: new Map(), alive: true }
+    room.add(peer)
+    socket.on('error', () => socket.terminate())
+    socket.on('pong', () => { peer.alive = true })
+    socket.once('close', () => {
+      room.delete(peer)
+      if (!room.size) rooms.delete(id)
+    })
+    socket.send(JSON.stringify({ type: 'connected', matchId: id }))
+    try {
+      const head = await store.head(id)
+      if (socket.readyState !== WebSocket.OPEN) return
+      if (since > head) {
+        socket.close(1008, 'Fetch a fresh snapshot')
+        return
+      }
+      peer.last ??= head
+      if (peer.last < head) {
+        for await (const ball of store.history(id, peer.last, head)) {
+          if (socket.readyState !== WebSocket.OPEN) return
+          if (ball.seq !== peer.last + 1) throw new Error('Replay gap')
+          await new Promise((resolve, reject) => socket.send(JSON.stringify(ball), err => err ? reject(err) : resolve()))
+          peer.last = ball.seq
+        }
+      }
+      if (peer.last !== head) throw new Error('Incomplete replay')
+      if (socket.readyState !== WebSocket.OPEN) return
+      socket.send(JSON.stringify({ type: 'synced', matchId: id, lastSeq: head }))
+      for (const [seq, data] of peer.pending) sendLive(peer, seq, data)
+      peer.pending = null
+    } catch {
+      socket.close(1013, 'Reconnect with your last sequence')
+    }
+  })
+  const heartbeat = setInterval(() => {
+    for (const room of rooms.values()) for (const peer of room) {
+      if (!peer.alive) peer.socket.terminate()
+      else if (peer.socket.readyState === WebSocket.OPEN) {
+        peer.alive = false
+        peer.socket.ping()
+      }
+    }
+  }, 30000).unref()
+  hub.once('close', () => { clearInterval(heartbeat); events.off('ball', publish) })
+  server.once('close', () => hub.close())
   return hub
 }

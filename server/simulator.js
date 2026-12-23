@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { ballEvents } from './ball-events.js'
 import { createMatch, startChase, scoreDelivery } from './scoring.js'
 
 const interval = 2500
@@ -34,21 +35,24 @@ export async function prepareSimulation(db, matchId) {
 export async function tick(connection, matchId, choose, now = new Date()) {
   const db = connection.db
   const matches = db.collection('matches')
-  return connection.transaction(async session => {
+  const committed = await connection.transaction(async session => {
     const saved = await matches.findOne({ _id: matchId }, { session })
     if (!saved) throw new Error('Missing simulator snapshot')
-    if (saved.nextBallAt > now) return saved.nextBallAt
+    if (saved.nextBallAt > now) return { nextBallAt: saved.nextBallAt }
     const { state, ball, over } = advance(saved, choose)
     const scheduled = saved.nextBallAt.getTime() + interval
     const nextBallAt = new Date(scheduled > +now ? scheduled : +now + interval)
     const identity = { matchId, cycle: state.cycle, innings: state.innings }
     const { _id, nextBallAt: oldDeadline, ...snapshot } = state
     await matches.replaceOne({ _id: matchId, lastSeq: saved.lastSeq }, { ...snapshot, nextBallAt }, { session })
-    await db.collection('balls').insertOne({ ...ball, createdAt: now }, { session })
+    const frame = { ...ball, createdAt: now }
+    await db.collection('balls').insertOne({ ...frame }, { session })
     await db.collection('innings').replaceOne(identity, snapshot, { session, upsert: true })
     await db.collection('overs').updateOne({ ...identity, over: over.number }, { $set: over }, { session, upsert: true })
-    return nextBallAt
+    return { nextBallAt, frame }
   }, { writeConcern: { w: 'majority' } })
+  if (committed.frame) ballEvents.emit('ball', committed.frame)
+  return committed.nextBallAt
 }
 
 let startup

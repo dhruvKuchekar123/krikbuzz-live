@@ -59,6 +59,25 @@ Example delivery frame, also the shape used in the balls array:
 - Additional event types support the UI. Only ball frames advance the replay cursor. A commentary frame carries matchId, ballSeq and text. A chat frame carries matchId and message. A leaderboard frame carries matchId, cycle and leaderboard. A match frame carries phase, cycle, innings and openPrediction. A synced frame reports the last replayed sequence.
 - Reject unknown matches before upgrade. Use heartbeats, bounded queues and backoff. Keep private account and prediction details out of public frames.
 
+Step 2.4 runs one simulator and one WebSocket hub in the same process. Each successful
+database transaction publishes its committed frame. During connection setup the server
+registers the socket before reading the stored lastSeq. It replays through that sequence,
+sends synced with lastSeq, then drains buffered newer frames before switching to live.
+Only store a client cursor after applying a contiguous ball. On close 1013, reconnect
+with that cursor. On close 1008 for a future cursor, fetch a fresh snapshot.
+Heartbeats run every 30 seconds. The replay buffer holds up to 256 concurrent live
+frames per socket and live sends check a 256 KiB socket backlog.
+
+Run node --test server/sockets.test.js for a deterministic replay race and 50-client
+fan-out checks. With a reachable replica set in MONGODB_URI and an idle demo database,
+node tools/check-live-balls.js runs the normal local backend on port 38148. It checks
+reconnect frames against HTTP replay, then times 100 consecutive live deliveries for
+50 sockets. This command advances the stored demo. Both clocks share the same host.
+Verification on a local MongoDB 8 replica set measured 5,000 deliveries, p95 30 ms,
+maximum 35 ms, and zero late, missing, duplicate or out-of-order balls. A preceding
+run timed out. Atlas connectivity timed out during this step. Public WSS latency
+is scheduled for the Step 2.6 deployment test.
+
 ## Supporting routes for the UI
 
 | Route | Purpose |
