@@ -1,4 +1,5 @@
 import express from 'express'
+import { matchRoutes } from './matches.js'
 import { demoStatus } from './simulator.js'
 import { authRouter } from './auth.js'
 import { users } from './users.js'
@@ -12,6 +13,7 @@ app.get('/api/health', (_request, response) => {
 })
 
 app.use('/api', authRouter(users, process.env.JWT_SECRET?.trim(), demoStatus))
+app.use('/api/matches', matchRoutes)
 app.use('/api', (_request, response) => {
   response.status(404).json({ error: 'Route not found' })
 })

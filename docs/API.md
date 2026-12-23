@@ -69,6 +69,18 @@ Example delivery frame, also the shape used in the balls array:
 
 ## Errors and limits
 
+Step 2.3 exposes the public match list, snapshot and replay routes. The snapshot
+includes up to twelve recent deliveries across innings and cycle boundaries, oldest
+first. Read its lastSeq and request /api/matches/demo/balls?since=N with that value
+to resume. Replay captures the latest committed sequence at request start and
+streams the full interval in ascending order as one JSON object. A future cursor
+returns HTTP 409 with CURSOR_AHEAD and lastSeq. openPrediction is null until
+prediction windows are implemented.
+
+Run node tools/check-match-reads.js with the existing MONGODB_URI to compare the
+actual HTTP responses with Atlas and recalculate the current innings score from
+stored deliveries. It also creates and cleans up a temporary 150-delivery match.
+
 | HTTP status | Meaning |
 |---|---|
 | 400 | Invalid field, role input, empty message, invalid bucket or invalid cursor |
