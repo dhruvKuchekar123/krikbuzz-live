@@ -57,5 +57,35 @@ Run `npm test` without network access. With MONGODB_URI in the shell, run
 the local URI points to the same Krikbuzz database as the deployed service. The checks
 create a temporary fan and admin with random credentials and remove them in cleanup.
 
+## Day 2 Step 2.1 scoring
+
+Run `node --test server/scoring.test.js` for scoring alone or `npm test` for the full suite.
+The engine in [server/scoring.js](server/scoring.js) is independent of HTTP, timers and storage.
+
+~~~js
+import { createMatch, scoreDelivery, scorecard } from './server/scoring.js'
+
+const first = scoreDelivery(createMatch(), { type: 'noBall', runs: 1 })
+const next = scoreDelivery(first.state, { type: 'shot', runs: 4 })
+console.log(scorecard(next.state)) // 6/0 after 0.1 overs
+~~~
+
+- Each call returns a new state, the delivery frame and the affected over. Save the returned
+  over even when the new state already points to the next over. Only legal balls advance overs.
+- Supported inputs are shot or noBall with bat runs 0, 1, 2, 3, 4 or 6, wide with no other
+  fields, or wicket with dismissal bowled, caught or lbw. Wides and no-balls add one extra.
+  A no-ball carries a free hit until the next legal delivery. The demo excludes run-outs,
+  byes, leg-byes, multi-run wides and super overs. Unsupported inputs throw.
+- The player IDs use team codes and batting positions. Positions 7 through 11 rotate as bowlers.
+  Overs start at 1. A delivery label of 0.6 ends the first over when legal, with 1.0 on the scorecard.
+  Run rate is null until the first legal ball. Display it as a dash.
+- Keep the first innings snapshot at inningsBreak, then call startChase(state) to swap teams
+  and continue the sequence. Use chaseInfo(state) for runs needed, balls left and required rate.
+  On finished, preserve the result before creating a new cycle with the previous lastSeq.
+
+Local verification passed all 19 scoring tests and 25 total tests. The reference over yielded
+15 runs from eight deliveries and six legal balls. A fixed two-innings test checked 320 deliveries
+against player, extras, bowler and over totals. The simulator and persistence follow in Step 2.2.
+
 See the [AI capacity tests](docs/AI-CAPACITY.md), [deployment notes](docs/HOSTING.md),
 [roadmap](docs/ROADMAP.md) and [API contract](docs/API.md).
