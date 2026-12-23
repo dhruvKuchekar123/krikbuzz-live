@@ -50,7 +50,9 @@ export async function verifyAdmin(call, admin) {
   const { email, password } = admin
   const login = await call('auth/login', 200, { email, password })
   assert.equal(login.user.role, 'admin')
-  const result = await call('matches/demo/simulate', 503, {}, login.token)
-  assert.equal(result.error.code, 'SIMULATOR_PENDING')
+  const result = await call('matches/demo/simulate', 200, {}, login.token)
+  assert.equal(result.matchId, 'demo')
+  assert.equal(result.running, true)
+  assert.ok(Number.isSafeInteger(result.lastSeq))
   return login.token
 }

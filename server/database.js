@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { ensureDemo } from './simulator.js'
 import { prepareUsers } from './users.js'
 import { randomUUID } from 'node:crypto'
 import { isIPv4 } from 'node:net'
@@ -24,6 +25,7 @@ export async function startDatabase(uri) {
   while (true) {
     try {
       await connectDatabase(uri)
+      await ensureDemo()
       return
     } catch (error) {
       console.error('Database startup failed', error.name, error.code)

@@ -22,7 +22,8 @@ async function setup(t, secret = randomBytes(32).toString('hex')) {
       return saved
     }
   }
-  const server = express().use('/api', authRouter(store, secret)).listen(0, '127.0.0.1')
+  const status = () => ({ matchId: 'demo', running: true, lastSeq: 7 })
+  const server = express().use('/api', authRouter(store, secret, status)).listen(0, '127.0.0.1')
   t.after(() => new Promise(resolve => server.close(resolve)))
   await once(server, 'listening')
   return { store, secret, call: requests('http://127.0.0.1:' + server.address().port) }

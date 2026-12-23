@@ -16,7 +16,7 @@ function publicUser(user) {
   return { id: String(user._id), email: user.emailNormalized, name: user.name, role: user.role }
 }
 
-export function authRouter(store, secret) {
+export function authRouter(store, secret, simulationStatus) {
   const router = express.Router()
   const parse = express.json({ limit: '8kb' })
   function available(req, res, next) {
@@ -75,10 +75,10 @@ export function authRouter(store, secret) {
 
   const signedIn = [available, authenticate]
   router.get('/auth/me', signedIn, (req, res) => res.json({ user: req.user }))
-  router.post('/matches/:id/simulate', signedIn, (req, res) => {
+  router.post('/matches/:id/simulate', signedIn, async (req, res) => {
     if (req.user.role !== 'admin') return fail(res, 403, 'FORBIDDEN', 'Admin access required.')
     if (req.params.id !== 'demo') return fail(res, 404, 'NOT_FOUND', 'Match not found.')
-    return fail(res, 503, 'SIMULATOR_PENDING', 'Simulator is not available yet.')
+    return res.json(await simulationStatus())
   })
   router.use((error, req, res, next) => {
     if (error.type === 'entity.too.large') return fail(res, 413, 'TOO_LARGE', 'Body too large.')

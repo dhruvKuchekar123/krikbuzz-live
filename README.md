@@ -87,5 +87,19 @@ Local verification passed all 19 scoring tests and 25 total tests. The reference
 15 runs from eight deliveries and six legal balls. A fixed two-innings test checked 320 deliveries
 against player, extras, bowler and over totals. The simulator and persistence follow in Step 2.2.
 
+## Day 2 Step 2.2 simulator
+
+With MONGODB_URI configured, npm start automatically advances demo every 2.5 seconds.
+Each transaction stores the immutable delivery, current match snapshot, innings and over.
+The persisted deadline and transaction write conflicts serialize ticks across overlapping
+processes. On restart the next delivery resumes from the saved score. The clock resumes
+at normal pace after downtime. Admin POST /api/matches/demo/simulate returns running status.
+
+Run node tools/check-simulator.js with MONGODB_URI to exercise two accelerated cycles
+and concurrent ticks in an isolated temporary match. On an idle demo database, run
+node tools/check-simulator-restart.js to exercise two real backend processes in sequence.
+This second check appends demo deliveries and preserves them. The verification observed
+sequence 1 through 9, a restart after 5 and a maximum active interval of 2,510 ms.
+
 See the [AI capacity tests](docs/AI-CAPACITY.md), [deployment notes](docs/HOSTING.md),
 [roadmap](docs/ROADMAP.md) and [API contract](docs/API.md).
