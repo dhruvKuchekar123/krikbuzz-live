@@ -38,27 +38,52 @@ function Score({ m, status, retry }) {
   const score = m?.score
   const latest = m?.recentBalls.at(-1)
   const current = m?.recentBalls.filter(b => b.cycle === m.cycle && b.innings === m.innings && b.over === latest.over) ?? []
+  const remaining = 6 - current.filter(ball => ball.legal).length
+  const bowler = m?.bowling[m.bowlerId]
+  const chasing = m?.target != null && m.phase === 'live'
   return <article className="hero">
-    <div className="heading"><p className="eyebrow">Simulated live match</p><span className="status" role="status">{status}</span></div>
-    <h1>{m ? <>{teams[m.battingTeam]?.name ?? m.battingTeam} <span className="versus">vs</span> {teams[m.bowlingTeam]?.name ?? m.bowlingTeam}</> : 'Match centre'}</h1>
-    {m && <><p>Innings {m.innings} · {m.battingTeam} batting · T20</p>
+    <div className="fixture">
+      <h1>{m ? <>{teams[m.battingTeam]?.name ?? m.battingTeam} <span className="versus">vs</span> {teams[m.bowlingTeam]?.name ?? m.bowlingTeam}</> : 'Match centre'}</h1>
+      <div className="match-meta"><span className="status" data-state={status} role="status">{status}</span>
+        <span>Simulated T20</span>{m && <span>Innings {m.innings}</span>}</div>
+    </div>
+    {m && <><div className="score-grid">
+    <div className="totals">
+    <p className="team-label">{m.battingTeam} batting</p>
     <div className="scoreline"><strong className="score">{score.runs}<small>/{score.wickets}</small></strong>
-      <div><b>{score.overs}</b> overs<br/><b>{score.runRate ?? '–'}</b> run rate</div></div>
+      <dl className="rates">
+        <div><dt>Overs</dt><dd>{score.overs}</dd></div>
+        <div><dt>Run rate</dt><dd>{score.runRate?.toFixed(2) ?? '–'}</dd></div>
+      </dl></div>
     <span className="sr-only" role="status">{m.battingTeam}, {score.runs} for {score.wickets} after {score.overs} overs.</span>
-    {m.target != null && <p>Target {m.target} · {Math.max(0,m.target-score.runs)} needed from {120-score.legalBalls} balls
-      {score.legalBalls < 120 && ' · Required rate ' + (6*Math.max(0,m.target-score.runs)/(120-score.legalBalls)).toFixed(2)}</p>}
-    {m.phase === 'inningsBreak' && <p>Innings break</p>}
-    {m.result && <p>{m.result.winner ? m.result.winner + ' won by ' + m.result.margin + ' ' + m.result.by : 'Match tied'}</p>}
-    <div className="over"><h2>Over {current.length ? latest.over : m.over.number} · {current.reduce((sum,b) => sum + b.totalRuns, 0)} runs</h2>
-      <div className="strip">{current.length ? current.map(b => <Ball key={b.seq} ball={b}/>) : 'Awaiting first delivery'}</div></div>
+    <p className="equation">{m.result ? (m.result.winner ? m.result.winner + ' won by ' + m.result.margin + ' ' + m.result.by : 'Match tied')
+      : m.phase === 'inningsBreak' ? 'Innings break · Target '+(score.runs+1)
+      : chasing ? <><b>{Math.max(0,m.target-score.runs)} needed from {120-score.legalBalls} balls</b> · Target {m.target}
+        {score.legalBalls < 120 && ' · RRR ' + (6*Math.max(0,m.target-score.runs)/(120-score.legalBalls)).toFixed(2)}</>
+      : <>{120-score.legalBalls} balls left · {10-score.wickets} wickets in hand</>}</p>
+    </div>
     <div className="players">
-      {[m.strikerId,m.nonStrikerId].map((id,index) => <div key={id}>
-        <small>{index === 0 && m.phase === 'live' ? 'On strike' : 'Batter'}</small>
-        <strong>{playerName(id)}</strong>
-        {m.batting[id]?.runs ?? 0} ({m.batting[id]?.balls ?? 0})
-      </div>)}
-      <div><small>Bowler</small><strong>{playerName(m.bowlerId)}</strong>
-        {m.bowling[m.bowlerId]?.wickets ?? 0}/{m.bowling[m.bowlerId]?.runs ?? 0}</div>
+      <table aria-label="Current batters">
+      <thead><tr><th>Batters</th><th>Runs</th><th>Balls</th><th aria-label="Strike rate">SR</th></tr></thead>
+      <tbody>
+      {[m.strikerId,m.nonStrikerId].map((id,index) => {
+        const {runs=0,balls=0} = m.batting[id] ?? {}
+        return <tr key={id}><th scope="row">{playerName(id)}{index === 0 && m.phase === 'live' && <em title="On strike">*<span className="sr-only">On strike</span></em>}</th>
+          <td><b>{runs}</b></td><td>{balls}</td><td>{balls ? (100*runs/balls).toFixed(1) : '–'}</td></tr>
+      })}
+      </tbody></table>
+      <table aria-label="Current bowler">
+        <thead><tr><th>Bowler</th><th aria-label="Wickets">Wkts</th><th>Runs</th><th aria-label="Economy">Econ</th></tr></thead>
+        <tbody><tr><th scope="row">{playerName(m.bowlerId)}</th><td><b>{bowler?.wickets ?? 0}</b></td>
+          <td>{bowler?.runs ?? 0}</td>
+          <td>{bowler?.legalBalls ? (6*bowler.runs/bowler.legalBalls).toFixed(2) : '–'}</td>
+        </tr></tbody>
+      </table>
+    </div></div>
+    <div className="over"><h2>Over {current.length ? latest.over : m.over.number}</h2>
+      <div className="strip">{current.map(b => <Ball key={b.seq} ball={b}/>)}
+        {Array.from({length:remaining},(_,i)=><span key={'next'+i} aria-hidden="true" className="unbowled"/>)}</div>
+      <b>{current.reduce((sum,b) => sum + b.totalRuns, 0)} runs</b>
     </div>
     {!!current.length && <div className="latest-line"><strong>AI commentary</strong> {commentary(latest)}</div>}</>}
     {status !== 'Live' && <p role="status">{m ? 'Last confirmed score. Recovering live updates…' : status === 'Connecting' ? 'Loading match…' : 'Score unavailable. Retrying…'}
@@ -100,6 +125,12 @@ function App() {
   const logout = useRef(null)
   const prediction = useRef(null)
   const [tab, setTab] = useState('Live')
+  const [pinned, setPinned] = useState(false)
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setPinned(entry.boundingClientRect.bottom <= 0))
+    observer.observe(document.querySelector('.hero'))
+    return () => observer.disconnect()
+  }, [])
   const [disconnected, setOffline] = useState(!navigator.onLine)
   const offline = disconnected || (match?.cached && status === 'Reconnecting')
   useEffect(() => {
@@ -116,7 +147,7 @@ function App() {
   const [draftKey, resetDrafts] = useState(0)
   const privateKey = account.user?.id ?? 'guest'
   return <main><a className="skip" href="#panels">Skip to match panels</a>
-    <header><strong>Krikbuzz <i>Live</i></strong><div>{account.user?.name} {account.token ?
+    <header><strong className="brand">Krikbuzz <i>Live</i></strong><div>{account.user?.name} {account.token ?
       <><button onClick={() => account.setOpen(true)}>Recovery code</button>{' '}
       <button onClick={() => logout.current.showModal()}>Log out</button></> :
       <button className="primary" onClick={() => account.setOpen(true)}>Log in</button>}</div></header>
@@ -124,13 +155,13 @@ function App() {
     <Score m={match} status={offline ? 'Offline' : status} retry={retry}/>
     <Utilities account={account} status={offline ? 'Offline' : status} match={match}/>
     {offline ? match && <Scorecard m={match}/> : <>
-    <div className="dock">{match && <div className="compact">{match.battingTeam} <b>{match.score.runs}/{match.score.wickets}</b> · {match.score.overs} ov · {status}</div>}
+    <div className="dock">{match && pinned && <div className="compact">{match.battingTeam} <b>{match.score.runs}/{match.score.wickets}</b> · {match.score.overs} ov · RR {match.score.runRate ?? '–'} · {status}</div>}
     <nav aria-label="Match views">{tabs.map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav></div>
     <div id="panels" tabIndex={-1} className={'panels view-' + tab.toLowerCase()}>
       {match ? <React.Fragment key={match.cycle}>
         <div className="live">
-          <Summaries events={events} cycle={match.cycle}/>
           <div className="deliveries"><Feed balls={match.recentBalls.filter(b => b.cycle === match.cycle)}/></div>
+          <Summaries events={events} cycle={match.cycle}/>
         </div>
         <div className="predict" ref={prediction} tabIndex={-1}><Predict key={privateKey} {...{match,status,account,events,selection,select}}/></div>
         <div className="scorecard"><Scorecard m={match}/></div>
