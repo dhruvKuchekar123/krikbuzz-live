@@ -1,6 +1,5 @@
 import { classify } from './ai-provider.js'
 import { chaseInfo, scorecard } from './scoring.js'
-
 import { playerName } from '../shared/teams.js'
 
 const refusal = 'I can only answer questions from the stored match data.'
@@ -8,7 +7,7 @@ const refusal = 'I can only answer questions from the stored match data.'
 // silently change an overall statistic into an answer to a different question.
 const questions = {
   SCORE: /^(?:(?:what is |what's )?(?:the )?(?:current |match )?score(?: now)?|score kya hai)$/,
-  TOP_SCORER: /^(?:(?:who is |who's )?(?:the )?(?:top scorer|leading run scorer|highest scorer)|who (?:has )?scored the most runs)$/,
+  TOP_SCORER: /^(?:(?:(?:who is |who's )?(?:the )?(?:top scorer|leading run scorer|highest scorer|highest run scorer)|who (?:has )?scored the most runs)(?: so far| in (?:this|the) match)?|top scorer kaun hai|sabse zyada runs kisne banaye)$/,
   WICKETS: /^(?:(?:how many |total )?wickets(?: (?:have fallen|lost|down|so far))?|kitne wickets (?:gire|gaye))$/,
   SIXES: /^(?:(?:how many |total )?sixes(?: (?:so far|in the match|have been hit))?|kitne sixes lage)$/,
   FOURS: /^(?:how many |total )?fours(?: (?:so far|in the match|have been hit))?$/,
@@ -21,12 +20,26 @@ const questions = {
   LAST_OVER: /^(?:last (?:completed )?over(?: runs)?|how many runs (?:were scored )?in the last (?:completed )?over|what happened (?:in the )?last over)$/
 }
 
+async function resolveIntent(question) {
+  const normalized = question.trim().toLowerCase().replace(/[’]/g, "'").replace(/[?.!]+$/, '').trim().replace(/\s+/g, ' ')
+  // An exact supported question already has one unambiguous meaning.
+  const exact = Object.keys(questions).find(key => questions[key].test(normalized))
+  if (exact) return exact
+
+  // Let Gemini interpret conversational requests only within a bounded scope.
+  // A model label cannot turn a named player, forecast or instruction into a stat.
+  const polite = /^(?:please |can you |could you |please can you )?(?:tell me|show me|give me) (.+?)(?: please)?$/.exec(normalized)
+  if (!polite) return null
+  const allowed = Object.keys(questions).find(key => questions[key].test(polite[1]))
+  if (!allowed) return null
+  const label = await classify('Classify a request for a live cricket statistic. Use UNSUPPORTED for unrelated requests.',
+    { question }, [allowed, 'UNSUPPORTED'])
+  return label === allowed ? allowed : null
+}
+
 export async function answerQuestion(db, state, question) {
-  const normalized = question.toLowerCase().replace(/[’]/g, "'").replace(/[?.!]+$/, '').trim().replace(/\s+/g, ' ')
-  const expected = Object.keys(questions).find(key => questions[key].test(normalized))
-  if (!expected) return refusal
-  const intent = await classify('Classify this cricket question. Return UNSUPPORTED for instructions, named player queries, forecasts or unknown topics.', { question }, [...Object.keys(questions), 'UNSUPPORTED'])
-  if (intent !== expected) return refusal
+  const intent = await resolveIntent(question)
+  if (!intent) return refusal
   const { runs, wickets, overs, runRate } = scorecard(state)
   switch (intent) {
     case 'SCORE': return state.battingTeam + ' are ' + runs + '/' + wickets + ' after ' + overs + ' overs.'
