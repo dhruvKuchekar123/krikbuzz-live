@@ -6,6 +6,8 @@ const schema = new mongoose.Schema({
   name: { type: String, required: true },
   emailNormalized: { type: String, required: true, unique: true },
   passwordHash: { type: String, required: true, select: false },
+  recoveryHash: { type: String, select: false },
+  sessionVersion: { type: Number, default: 0 },
   role: { type: String, enum: ['fan', 'admin'], default: 'fan', required: true },
   createdAt: { type: Date, default: Date.now }
 }, { bufferCommands: false, autoIndex: false, autoCreate: false })
@@ -23,7 +25,15 @@ export const users = {
   ready: () => indexed && mongoose.connection.readyState === 1,
   insert: fields => User.create(fields),
   byEmail: emailNormalized => User.findOne({ emailNormalized }).select('+passwordHash').lean(),
-  byId: id => User.findById(id).lean()
+  byId: id => User.findById(id).lean(),
+  replaceCode: (id, passwordHash, recoveryHash) =>
+    User.updateOne({ _id: id, passwordHash }, { $set: { recoveryHash } }),
+  findRecovery: (emailNormalized, recoveryHash) =>
+    User.exists({ emailNormalized, recoveryHash }),
+  reset: (emailNormalized, recoveryHash, passwordHash) =>
+    User.updateOne({ emailNormalized, recoveryHash }, {
+      $set: { passwordHash }, $unset: { recoveryHash: 1 }, $inc: { sessionVersion: 1 }
+    })
 }
 
 export function credentials(body, signup) {
@@ -41,7 +51,7 @@ export function credentials(body, signup) {
   return { emailNormalized, password, name }
 }
 
-export async function createUser(store, data, role) {
+export async function createUser(store, data, role, recoveryHash) {
   const passwordHash = await bcrypt.hash(data.password, 12)
-  return store.insert({ emailNormalized: data.emailNormalized, name: data.name, passwordHash, role })
+  return store.insert({ emailNormalized: data.emailNormalized, name: data.name, passwordHash, role, recoveryHash })
 }

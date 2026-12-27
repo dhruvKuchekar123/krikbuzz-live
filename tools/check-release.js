@@ -57,7 +57,26 @@ try {
   const health = await request('/health')
   assert.equal(health.status, 'ok')
   const account = { email: 'release@example.test', password: randomBytes(18).toString('hex'), name: 'Release Fan' }
-  token = (await request('/auth/signup', account, 201)).token
+  const signup = await request('/auth/signup', account, 201)
+  token = signup.token
+  assert.ok(signup.recoveryCode)
+  await request('/auth/recovery-code', { password: 'incorrect-password' }, 400)
+  const { recoveryCode } = await request('/auth/recovery-code', { password: account.password })
+  const reset = { email: account.email, password: randomBytes(18).toString('hex'), recoveryCode }
+  await request('/auth/reset-password', { ...reset, recoveryCode: signup.recoveryCode }, 400)
+  await request('/auth/reset-password', { ...reset, email: 'unknown@example.test' }, 400)
+  const attempts = await Promise.all([reset, reset].map(async body => {
+    const response = await fetch(origin + '/auth/reset-password', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body)
+    })
+    return response.status
+  }))
+  assert.deepEqual(attempts.sort(), [200, 400])
+  await request('/auth/reset-password', reset, 400)
+  await request('/auth/me', undefined, 401)
+  await request('/auth/login', { email: account.email, password: account.password }, 401)
+  account.password = reset.password
+  console.log('PASS recovery rotation, racing resets, single use and session revocation')
   token = (await request('/auth/login', { email: account.email, password: account.password })).token
   await request('/matches/demo/simulate', {}, 403)
   const pick = { innings: 1, over: 2, bucket: '6-10' }

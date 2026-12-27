@@ -11,6 +11,8 @@ Use one public HTTPS origin. Request and response bodies use JSON. Protected rou
 | GET /api/health | Public | None | 200 exactly {"status":"ok"} |
 | POST /api/auth/signup | Public | email, password, name | 201 with token and user. Reject client-supplied roles. |
 | POST /api/auth/login | Public | email, password | 200 with token and user |
+| POST /api/auth/recovery-code | Signed in | password | 200 with a new recoveryCode. The previous code stops working. |
+| POST /api/auth/reset-password | Public | email, recoveryCode, password | 200 with reset set to true. Consumes the code and revokes existing sessions. |
 | GET /api/auth/me | Fan or admin | Bearer token | 200 with the current public user from the database |
 | GET /api/matches | Public | None | 200 with matches array containing demo, current score, cycle, innings, lastSeq and openPrediction |
 | GET /api/matches/:id | Public | None | Score, batting and bowling figures, chase, lastSeq, recentBalls and serverTime |
@@ -34,6 +36,12 @@ Only the database supplies the current role. Requests without a valid session re
 401 and authenticated fans receive 403 on simulate. Admin calls ensure the simulator is running and return the current sequence.
 
 ## Payload examples
+
+Signup also returns a single-use recoveryCode. Save it privately when shown.
+Existing fans can generate one from Recovery code after signing in. Only a digest
+is stored. After a reset, sign in with the new password to issue a fresh code.
+There is no email delivery. An account with neither password nor saved code
+cannot be recovered through this flow.
 
 | Action | JSON example |
 |---|---|

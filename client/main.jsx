@@ -71,8 +71,9 @@ function App() {
   const privateKey = account.user?.id ?? 'guest'
   return <main><a className="skip" href="#panels">Skip to match panels</a>
     <header><strong>Krikbuzz <i>Live</i></strong><div>{account.user?.name} {account.token ?
-      <button onClick={() => {account.logout(); resetDrafts(n => n+1); select(null)}}>Log out</button> :
-      <button onClick={() => account.setOpen(true)}>Log in</button>}</div></header>
+      <><button onClick={() => account.setOpen(true)}>Recovery code</button>{' '}
+      <button onClick={() => {account.logout(); resetDrafts(n => n+1); select(null)}}>Log out</button></> :
+      <button className="primary" onClick={() => account.setOpen(true)}>Log in</button>}</div></header>
     {account.checking && <p role="status">{account.notice || 'Checking session…'} {account.notice && <button onClick={account.retry}>Retry</button>}</p>}
     <Score m={match} status={status} retry={retry}/>
     <div className="dock">{match && <div className="compact">{match.battingTeam} <b>{match.score.runs}/{match.score.wickets}</b> · {match.score.overs} ov · {status}</div>}
