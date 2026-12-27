@@ -13,6 +13,11 @@ export function useAccount() {
   const [notice, setNotice] = useState('')
   const [loginOpen, setOpen] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  useEffect(() => {
+    const retryCheck = () => setAttempt(n => n+1)
+    window.addEventListener('online', retryCheck)
+    return () => window.removeEventListener('online', retryCheck)
+  }, [])
   const logout = useCallback(() => {
     try { localStorage.removeItem(key) } catch { /* Session is in memory only. */ }
     setToken(null)

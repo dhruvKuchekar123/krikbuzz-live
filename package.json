@@ -7,7 +7,7 @@
   },
   "scripts": {
     "seed:admin": "node --env-file-if-exists=.env tools/seed-admin.js",
-    "build": "vite build client",
+    "build": "vite build client && node client/build-worker.js",
     "start": "node --env-file-if-exists=.env server/index.js",
     "test": "node --test"
   },
@@ -19,6 +19,7 @@
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "validator": "^13.15.35",
+    "web-push": "^4.0.0",
     "ws": "^8.23.4"
   },
   "devDependencies": {

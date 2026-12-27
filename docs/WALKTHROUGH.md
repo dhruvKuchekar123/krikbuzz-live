@@ -49,6 +49,13 @@ On the PC, 807 deliveries were missing, 583 arrived at least one second late and
 The 15 affected connections closed abnormally before the server's 30-second heartbeat timeout.
 Time before broadcast peaked at 240 ms in both runs. The precise source of the transport failures remains unresolved.
 
+## Bonus demo
+
+- On a supported browser, sign in, open Ask and choose Ask by voice. Allow microphone access, say "Who is the top scorer?", review the transcript and submit. Read answer aloud uses browser speech synthesis. Speech recognition uses English (India) and may depend on an external browser speech service. Typed questions remain available.
+- Visit once online and wait for "Scorecard available offline". Install from the browser menu if desired. Disconnect and reload the root page. The app shows the last saved public scorecard with its sync time. Reconnect to resume updates. The service worker only caches versioned app files. Local storage holds the last public match snapshot separately from the existing session.
+- Select Enable wicket alerts, grant notification permission and wait for a simulated wicket. Alerts are device-specific and remain enabled after logout. Select Wicket alerts on to unsubscribe. Browser push availability depends on the device, permissions and network.
+- The server stores a generated Web Push signing identity in MongoDB and exposes only the public key to authenticated users. A committed wicket starts asynchronous encrypted delivery with a 60-second TTL. Expired subscriptions are removed. The release check exercises encryption and subscription handling without contacting a real push service.
+
 ## At 100,000 fans
 
 The browser currently refreshes player figures from the snapshot endpoint on each live ball.

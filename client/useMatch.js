@@ -1,15 +1,29 @@
 import { useEffect, useState } from 'react'
 import { matchPath, request } from './api'
 
+export const scoreKey = 'krikbuzz.public-score.v1'
+function savedScore() {
+  try {
+    const m = JSON.parse(localStorage.getItem(scoreKey))
+    if (m?.id === 'demo' && m.score && Array.isArray(m.recentBalls)) return {...m, cached:true}
+  } catch { /* Storage may be disabled. */ }
+  return null
+}
+
 export function useMatch(events) {
-  const [match, setMatch] = useState(null)
+  const [match, setMatch] = useState(savedScore)
   const [status, setStatus] = useState('Connecting')
   const [generation, retryNow] = useState(0)
   useEffect(() => {
     let closed = false, socket, timer, deadline, retry = 500, cursor = 0, snapshot
     const controller = new AbortController()
     const read = () => request(matchPath, { signal: controller.signal })
-    const publish = () => setMatch(snapshot)
+    const publish = () => {
+      if (!snapshot.detailsPending) {
+        try { localStorage.setItem(scoreKey, JSON.stringify(snapshot)) } catch { /* Live view still works. */ }
+      }
+      setMatch(snapshot)
+    }
     async function connect() {
       if (closed) return
       try {

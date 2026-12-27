@@ -96,6 +96,36 @@ try {
   assert.equal(analysis.lastSeq, 12)
   assert.equal(analysis.balls.length, 12)
   assert.equal(analysis.balls.at(-1).scoreAfter.runs, 12)
+  const { sendWickets } = await import('../server/push.js')
+  const push = await import('web-push')
+  const { publicKey } = await request('/push/key')
+  assert.equal((await request('/push/key')).publicKey, publicKey)
+  const subscription = { endpoint:'https://fcm.googleapis.com/fcm/send/test',
+    keys:{ p256dh:push.generateVAPIDKeys().publicKey, auth:randomBytes(16).toString('base64url') } }
+  await request('/push/subscription', { enabled:true, subscription:{...subscription,endpoint:'https://example.org/test'} }, 400)
+  const enable = enabled => request('/push/subscription', { enabled, subscription })
+  await enable(true)
+  await enable(true)
+  let count = 0
+  const send = async (sub, message, options) => {
+    assert.equal(options.vapidDetails.publicKey, publicKey)
+    assert.ok(push.generateRequestDetails(sub, message, options).body.length)
+    assert.equal(JSON.parse(message).seq, 12)
+    count++
+  }
+  const last = analysis.balls.at(-1)
+  const dismissal = { ...last, wicket:true }
+  await sendWickets(db, last, send)
+  assert.equal(count, 0)
+  await sendWickets(db, dismissal, send)
+  assert.equal(count, 1)
+  await enable(false)
+  await sendWickets(db, dismissal, send)
+  assert.equal(count, 1)
+  await enable(true)
+  await sendWickets(db, dismissal, async () => { throw Object.assign(Error(), { statusCode:410 }) })
+  assert.equal(await db.collection('wicket_alerts').countDocuments(), 0)
+  console.log('PASS push encryption, duplicate subscriptions, wicket filter, opt-out and expired endpoints')
   const { balls } = await request('/matches/demo/balls?since=8')
   assert.deepEqual(balls.map(ball => ball.seq), [9, 10, 11, 12])
   console.log('PASS auth, roles, transactional simulator, exclusive replay, prediction lock and scoring')

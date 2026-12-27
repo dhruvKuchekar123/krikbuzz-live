@@ -5,6 +5,8 @@ main { max-width:72rem; margin:auto; padding:0 clamp(.65rem,3vw,2rem) 3rem; over
 header,.heading,.scoreline,.strip,.choices,.suggestions { display:flex; align-items:center; gap:.65rem; flex-wrap:wrap; }
 header,.heading { justify-content:space-between; }
 header { padding:.8rem 0; }
+.utilities { padding:.5rem .25rem; color:#305353; }
+.utilities button { border:1px solid #88b5a6; background:white; font-size:.88rem; }
 header strong { font-size:1.5rem; letter-spacing:-.055em; }
 header i { color:#087656; }
 button { min-height:44px; padding:.45rem .85rem; border-radius:.65rem; background:#ebf1ef; color:#153d34; font-weight:650; cursor:pointer; }

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { matchPath, request } from './api'
 import { playerName } from '../shared/teams.js'
+import { Voice } from './Extras'
 
 const id = item => item.id ?? item._id
 function addMessage(rows, message) {
@@ -163,6 +164,7 @@ export function Ask({ account, match }) {
   if (match.innings === 2 && match.phase === 'live') suggestions.push('How many runs are needed?')
   return <section><h2>Ask about the match</h2><div className="suggestions">{suggestions.map(q =>
     <button key={q} disabled={write.busy} onClick={() => setQuestion(q)}>{q}</button>)}</div>
+    <Voice setQuestion={setQuestion} answer={answer} busy={write.busy}/>
     <form onSubmit={e => { e.preventDefault(); write.send(submit) }}><label>Your question<textarea required maxLength={500} value={question} disabled={write.busy} onChange={e => setQuestion(e.target.value)}/></label>
     <button className="primary" disabled={!question.trim() || write.busy}>{!account.token ? 'Log in to ask' : write.busy ? 'Asking…' : 'Ask question'}</button></form>
     <div role="status">{write.feedback}{answer && <blockquote><strong>{answer.question}</strong><p>{answer.text}</p></blockquote>}</div></section>

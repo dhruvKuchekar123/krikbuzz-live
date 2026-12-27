@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
+import { Utilities } from './Extras'
 import { createRoot } from 'react-dom/client'
 import { Login, useAccount } from './Account'
 import { Analysis } from './Analysis.jsx'
@@ -98,6 +99,18 @@ function App() {
   const logout = useRef(null)
   const prediction = useRef(null)
   const [tab, setTab] = useState('Live')
+  const [disconnected, setOffline] = useState(!navigator.onLine)
+  const offline = disconnected || (match?.cached && status === 'Reconnecting')
+  useEffect(() => {
+    const lost = () => setOffline(true)
+    const back = () => { setOffline(false); retry() }
+    window.addEventListener('offline', lost)
+    window.addEventListener('online', back)
+    return () => {
+      window.removeEventListener('offline', lost)
+      window.removeEventListener('online', back)
+    }
+  }, [])
   const [selection, select] = useState(null)
   const [draftKey, resetDrafts] = useState(0)
   const privateKey = account.user?.id ?? 'guest'
@@ -107,7 +120,9 @@ function App() {
       <button onClick={() => logout.current.showModal()}>Log out</button></> :
       <button className="primary" onClick={() => account.setOpen(true)}>Log in</button>}</div></header>
     {account.checking && <p role="status">{account.notice || 'Checking session…'} {account.notice && <button onClick={account.retry}>Retry</button>}</p>}
-    <Score m={match} status={status} retry={retry}/>
+    <Score m={match} status={offline ? 'Offline' : status} retry={retry}/>
+    <Utilities account={account} status={offline ? 'Offline' : status} match={match}/>
+    {offline ? match && <Scorecard m={match}/> : <>
     <div className="dock">{match && <div className="compact">{match.battingTeam} <b>{match.score.runs}/{match.score.wickets}</b> · {match.score.overs} ov · {status}</div>}
     <nav aria-label="Match views">{tabs.map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav></div>
     <div id="panels" tabIndex={-1} className={'panels view-' + tab.toLowerCase()}>
@@ -124,9 +139,10 @@ function App() {
           })
         }}/></div>
         <div className="chat"><Chat key={draftKey} cycle={match.cycle} {...{account,events}}/></div>
-        <div className="ask"><Ask key={draftKey} account={account} match={match}/></div>
+        <div className="ask">{tab === 'Ask' && <Ask key={draftKey} account={account} match={match}/>}</div>
       </React.Fragment> : <p>{status === 'Reconnecting' ? 'Waiting for match data.' : 'Loading match panels…'}</p>}
     </div>
+    </>}
     {account.loginOpen && <Login account={account}/>}
     {account.token && <dialog ref={logout} aria-labelledby="logout-title">
       <h2 id="logout-title">Log out of Krikbuzz?</h2>

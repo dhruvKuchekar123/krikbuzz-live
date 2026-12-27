@@ -5,6 +5,7 @@ import { authRouter } from './auth.js'
 import { users } from './users.js'
 import { registerAI } from './ai.js'
 import { registerPredictions } from './predictions.js'
+import { registerPush } from './push.js'
 import { fileURLToPath } from 'node:url'
 
 export const app = express()
@@ -16,6 +17,7 @@ app.get('/api/health', (_request, response) => {
 
 app.use('/api', authRouter(users, process.env.JWT_SECRET?.trim(), demoStatus, (router, signedIn, parse) => {
   registerPredictions(router, signedIn, parse)
+  registerPush(router, signedIn, parse)
   registerAI(router, signedIn, parse)
 }))
 app.use('/api/matches', matchRoutes)
