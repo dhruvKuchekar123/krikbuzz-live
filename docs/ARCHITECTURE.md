@@ -12,14 +12,14 @@
 | MongoDB replica set with Mongoose | Persist facts, enforce unique indexes and commit related writes together. Confirm transaction support before building on it. |
 | Background AI worker | Read pending deliveries, call the model with timeouts, validate and publish one line. Keep model inference outside the WebSocket process. |
 
-Run a single Node instance with one simulator owner. Disable parallel replicas and overlapping deploys. Use a database version check as a second guard. React never starts the timer. Keep model keys, signing keys and database credentials on the server. Restrict browser origins and never expose the model port publicly.
+The Railway Docker container runs one API and simulator process, two independent Node.js WebSocket processes and Redis bound to loopback. The API assigns upgraded sockets round-robin. Each worker subscribes to the same Redis channel and sends updates to its own room members. A worker that loses its subscription disconnects its fans for replay. MongoDB keeps every delivery and guards simulator writes with a version check. Only the API process receives the model and JWT keys.
 
 ## What happens every 2.5 seconds
 
 1. Take the next scheduled tick even with zero viewers. Use a monotonic schedule, track deadline misses and prevent overlapping writes. An admin request cannot create another timer.
 2. Read the active innings. Choose a legal event for the current game state. Assign the next permanent match sequence. Apply batting, bowling, extras and strike rules once.
 3. Commit the ball, next score, over state, AI pending status and any end-of-over or result marker in one transaction. Roll back together on failure. Never publish a failed write.
-4. Immediately send a small ball message with the confirmed score to this match's subscribers. Encode once per ball. Do not wait for AI, chat or leaderboard work. Disconnect a slow socket with a bounded queue so it can replay safely.
+4. Publish the committed ball through Redis. Each subscribed worker encodes it once for its local fans. Do not wait for AI, chat or leaderboard work. Disconnect a slow socket with a bounded queue so it can replay safely.
 5. Workers settle completed overs and add commentary. Publish their updates separately. On restart, find unfinished jobs in storage and resume. Close sockets on lost broadcast continuity so clients reconnect from their own cursors.
 
 ## Cricket rules and examples
@@ -54,10 +54,10 @@ Use one ordered match write queue for prediction acceptance and simulator ticks.
 
 ## Deployment decision
 
-Try [Oracle Always Free](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm) with a private Ollama process and a small Qwen model if capacity, account approval and CPU tests pass. Prefer a nearby region. Use a TLS reverse proxy with WebSocket upgrades. Alternative: [Northflank Sandbox](https://northflank.com/pricing) with a verified external AI quota. Both may require payment verification. Stop before payment or paid conversion. Test public TLS, WebSocket and idle behavior immediately. No host or model is provisioned or guaranteed by this plan.
+Railway terminates HTTPS and WSS for a single public service. Both workers share one machine and failure domain. Run one simulator owner. For multi-host deployment, separate the simulator from the WebSocket pool and use a shared private Redis service. The current embedded Redis is accessible only inside the container.
 
 Use [Atlas Free](https://www.mongodb.com/docs/atlas/reference/free-shared-limitations/) with a shared connection pool and track storage and transfer. Check actual bytes per ball including indexes. Never silently delete replay history to fit a quota.
 
 ## What breaks at 100,000 fans?
 
-A 1 KB event sent to 100,000 fans every 2.5 seconds averages roughly 40 MB/s before overhead, with a burst on each delivery. Likely pressures include outbound bandwidth, socket memory and reconnect reads. Measure before claiming capacity. Scale later with multiple hubs, one simulator owner, Redis pub/sub for fan-out, cached snapshots and database replay for missed events. Pub/sub alone does not recover missed balls.
+A 1 KB event sent to 100,000 fans every 2.5 seconds averages roughly 40 MB/s before overhead, with a burst on each delivery. Likely pressures include outbound bandwidth, socket memory and reconnect reads. The browser also refreshes player figures over HTTP after every ball. Cache snapshots and send player deltas over WebSocket before increasing the number of hosts. Replay always reads from MongoDB.

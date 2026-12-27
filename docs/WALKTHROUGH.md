@@ -35,7 +35,26 @@ Keep a second browser profile open to show fan chat. Use a fresh fan account.
 | Browser | Edge at 320, 390, 768 and 1440 pixels opened all five tabs without horizontal overflow. Signup, login and Escape worked. During an 11-second offline check the last score stayed visible and the client received 52295 through 52302 after reconnecting. |
 | Automated checks | 40 default tests passed. The conditional prediction integration test also passed on a disposable MongoDB 8 replica set. Production build passed. |
 
-### Public WebSocket results
+### Redis WebSocket results
+
+In the [two-process integration test](https://github.com/dhruvKuchekar123/krikbuzz-live/actions/runs/52094342485),
+25 fans connected to each instance. All 5,000 deliveries arrived in order. The maximum delay
+was 49 ms on the Linux runner and 27 ms in the Windows loopback test. An additional client
+switched from instance 1 to 2 and received three missed balls before 97 live deliveries.
+
+The [first public Redis run](https://github.com/dhruvKuchekar123/krikbuzz-live/actions/runs/52095014436)
+delivered all 5,000 balls across both workers. The upper bound was 502 ms at p95 and 1,049 ms
+at maximum. One measurement was uncertain, so the strict timing assertion failed. The replay probe
+switched from instance 2 to 1, recovered sequences 59870 through 59872 and then received 59873 live.
+
+The [second public Redis run](https://github.com/dhruvKuchekar123/krikbuzz-live/actions/runs/52116919313)
+again delivered 100 consecutive balls to all 50 fans, 25 per worker. The reconnect probe recovered
+64437 through 64439 on worker 1 after leaving worker 2, followed by 64440 live. Of 5,000 deliveries,
+4,998 arrived under one second and two were confirmed late. The p95 upper bound was 543 ms and
+the maximum was 1,387 ms. Time to fan-out peaked at 376 ms. The precise cause of the delay
+after fan-out remains unresolved. The strict one-second target is still open.
+
+### Earlier single-process WebSocket results
 
 The test measures creation to receipt, including database time. The client bounds clock offset using server timestamps before and after the run. A pass requires every upper bound below one second. A separate connection tests replay. The 50 measured sockets do not automatically reconnect during the timed window.
 

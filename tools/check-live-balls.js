@@ -171,11 +171,18 @@ async function verify() {
   const offset = Math.max(before.high, after.high)
   const uncertainty = offset - Math.min(before.low, after.low)
   const arrivals = new Map()
+  const outliers = []
   for (const fan of fans) {
     const rows = fan.rows.filter(r => r.row.seq >= start && r.row.seq < start + 100)
     assert.deepEqual(rows.map(r => r.row.seq), [...new Set(rows.map(r => r.row.seq))].sort((a,b) => a-b))
     assert.ok(rows.every(r => r.live))
     for (const { row, received } of rows) {
+      const created = Date.parse(row.createdAt)
+      const upperMs = received + offset - created
+      if (upperMs >= 1000) outliers.push({
+        instance: fan.instance, fan: fan.id, seq: row.seq, lowerMs: upperMs - uncertainty, upperMs,
+        beforeFanoutMs: row.fanoutAt - created, afterFanoutUpperMs: received + offset - row.fanoutAt
+      })
       if (Number.isFinite(row.fanoutAt)) {
         commitMs.set(row.seq, row.fanoutAt - Date.parse(row.createdAt))
         transportUpperMs.push(received + offset - row.fanoutAt)
@@ -187,6 +194,8 @@ async function verify() {
     delays.push(...rows.map(r => r.received + offset - Date.parse(r.row.createdAt)))
   }
   delays.sort((a,b) => a-b)
+  if (outliers.length) console.log('Slowest delivery bounds by worker',
+    outliers.sort((a,b) => b.upperMs-a.upperMs).slice(0,10))
   if (commitMs.size) console.log('Latency components', {
     measuredBalls: commitMs.size, maxBeforeFanoutMs: Math.max(...commitMs.values()),
     maxAfterFanoutUpperMs: Math.max(...transportUpperMs)
