@@ -37,6 +37,21 @@ Keep a second browser profile open to show fan chat. Use a fresh fan account.
 
 ### Redis WebSocket results
 
+The [public retest of 4d088ad](https://github.com/dhruvKuchekar123/krikbuzz-live/actions/runs/52118768707)
+passed the strict 1,000 ms check. Both instances served 25 fans each. All 50 fans received
+sequences 64821 through 64920 in order. All 5,000 upper bounds were below one second,
+with p95 at 424 ms and maximum at 791 ms. The separate reconnect probe switched from
+instance 2 to 1, received 64817 through 64819 in order, then received 64820 live.
+The PC probe switched from 1 to 2 and replayed 64826 through 64829 before live 64830.
+
+The closing ball and prediction settlement now share a single database bulk write inside
+the transaction. Heartbeats are spread over ten seconds. Maximum time before fan-out was
+190 ms in the retest. The earlier run had no per-delivery transport traces, so these
+measurements cannot establish the exact reason for the two previous late arrivals.
+The server now logs slow socket writes and the test reports slow deliveries by worker.
+
+#### Earlier Redis measurements
+
 In the [two-process integration test](https://github.com/dhruvKuchekar123/krikbuzz-live/actions/runs/52094342485),
 25 fans connected to each instance. All 5,000 deliveries arrived in order. The maximum delay
 was 49 ms on the Linux runner and 27 ms in the Windows loopback test. An additional client
@@ -52,7 +67,7 @@ again delivered 100 consecutive balls to all 50 fans, 25 per worker. The reconne
 64437 through 64439 on worker 1 after leaving worker 2, followed by 64440 live. Of 5,000 deliveries,
 4,998 arrived under one second and two were confirmed late. The p95 upper bound was 543 ms and
 the maximum was 1,387 ms. Time to fan-out peaked at 376 ms. The precise cause of the delay
-after fan-out remains unresolved. The strict one-second target is still open.
+after fan-out remains unresolved. This earlier run failed the strict timing check.
 
 ### Earlier single-process WebSocket results
 
