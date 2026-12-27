@@ -25,15 +25,19 @@ npm run build
 npm start
 ```
 
-Open [the status page](http://localhost:3000/) or [the health endpoint](http://localhost:3000/api/health).
+Open [the match centre](http://localhost:3000/) or [the health endpoint](http://localhost:3000/api/health).
 Stop the server with Ctrl+C. Rebuild after changing the client and restart after changing the server.
 
 Express serves the React build and API on the same port. Set PORT in the environment
-or in an optional root .env file to override 3000. Health and socket checks work without credentials.
-Set MONGODB_URI only on the server to enable the Atlas startup check on the krikbuzz database.
+or in a root .env file to override 3000. The health route can run without credentials.
+Copy .env.example to .env before starting the full app. Set MONGODB_URI to a MongoDB 8
+replica set with read/write access to the krikbuzz database, JWT_SECRET to a random
+secret of at least 32 bytes and GEMINI_API_KEY to your server-side Gemini key.
 Keep real credentials out of .env.example and client code.
 
 ## Checks
+
+See the [demo guide and measured results](docs/WALKTHROUGH.md).
 
 The Node test runner starts an isolated HTTP server on a temporary port.
 It checks the exact health response and the JSON error for unknown API routes.
@@ -95,7 +99,7 @@ console.log(scorecard(next.state)) // 6/0 after 0.1 overs
 
 Local verification passed all 19 scoring tests and 25 total tests. The reference over yielded
 15 runs from eight deliveries and six legal balls. A fixed two-innings test checked 320 deliveries
-against player, extras, bowler and over totals. The simulator and persistence follow in Step 2.2.
+against player, extras, bowler and over totals.
 
 ## Day 2 Step 2.2 simulator
 

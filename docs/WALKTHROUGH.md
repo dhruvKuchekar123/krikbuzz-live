@@ -1,0 +1,63 @@
+# Krikbuzz Live demo guide
+
+Open the [match centre](https://krikbuzz-live-production-7ddbf1ef.up.railway.app/)
+and the [current snapshot](https://krikbuzz-live-production-7ddbf1ef.up.railway.app/api/matches/demo).
+Keep a second browser profile open to show fan chat. Use a fresh fan account.
+
+## 20-minute walkthrough
+
+| Minutes | Demonstrate | Code to open |
+|---|---|---|
+| 0 to 3 | Sign up, sign out and log in. Signup rejects a supplied role. A fan receives 403 on simulate. The server verifies the JWT and loads the current role. | [Authentication](../server/auth.js) |
+| 3 to 6 | Compare runs, wickets and legal balls with the scorecard. A wide adds an extra. A no-ball adds an extra and a free hit. Neither advances the over. | [Scoring](../server/scoring.js), [simulator](../server/simulator.js) |
+| 6 to 9 | Record lastSeq, disconnect for 11 seconds, reconnect and compare recovered sequences with the balls endpoint using the recorded cursor. | [Hub](../server/sockets.js), [client](../client/useMatch.js) |
+| 9 to 12 | Pick early in an over. Show the saved pick, lock and leaderboard after the predicted over. An exact pick earns 10 points, a neighboring bucket earns 3 and a distant bucket earns 0. | [Predictions](../server/predictions.js) |
+| 12 to 16 | Post a cricket comment, check the other profile and ask who the top scorer is. Ask who will win tomorrow to demonstrate refusal. Show the commentary arriving separately. | [Chat](../server/chat.js), [questions](../server/ai-ask.js), [commentary](../server/ai-commentary.js) |
+| 16 to 20 | Explain the public load results, first scaling bottleneck and limits of the free deployment. | [Load test](../tools/check-live-balls.js) |
+
+## How recovery and accuracy work
+
+- The simulator commits the match, ball, innings and over in one transaction. The unique match and sequence index protects history. A cached snapshot must match the persisted sequence and version. A conflicting prediction causes a fresh read. The hub publishes after commit.
+- A joining socket enters a buffer before the database head is read. The hub streams the exclusive interval from the last received sequence through that head, sends synced, then flushes newer buffered balls. The browser ignores duplicates and reconnects on a gap. Chat and commentary never move the ball cursor.
+- A unique index enforces one prediction per fan, cycle, innings and over. The first delivery locks the over, including a wide. An unfinished over is void. Rankings reset each cycle.
+- The question must match a supported form and Gemini must agree on the intent. Server code reads the stored figures and formats the answer. Unsupported questions receive a refusal. Moderation blocks before persistence. When the provider is unavailable the service can return 503.
+- The commentary worker validates a Gemini phrase against allowed fragments for a specific delivery outcome, caches it and substitutes the stored striker. Each ball gets a stored line. Repeated outcomes can reuse the same wording. Unfinished lines remain pending for retry.
+
+## Checks on 27 December 2026
+
+| Check | Observed result |
+|---|---|
+| Public history | 180 deliveries ending at 52311, no cursor gaps, no mismatches for runs, wickets or legal balls within innings. Maximum creation gap 2,504 ms. All 180 had commentary. |
+| Public prediction | Cycle 219, innings 2, over 9. The 6-10 pick earned 10 points for 9 runs. A duplicate returned 409. The live leaderboard updated. |
+| Chat and Ask | Approved chat arrived by WebSocket. Six concurrent abusive requests produced five 422 responses and one 429. Top scorer returned IND-03 with 50 runs during the test. A future outcome was refused. |
+| Browser | Edge at 320, 390, 768 and 1440 pixels opened all five tabs without horizontal overflow. Signup, login and Escape worked. During an 11-second offline check the last score stayed visible and the client received 52295 through 52302 after reconnecting. |
+| Automated checks | 40 default tests passed. The conditional prediction integration test also passed on a disposable MongoDB 8 replica set. Production build passed. |
+
+### Public WebSocket results
+
+The test measures creation to receipt, including database time. The client bounds clock offset using server timestamps before and after the run. A pass requires every upper bound below one second. A separate connection tests replay. The 50 measured sockets do not automatically reconnect during the timed window.
+
+| Network | Complete fans | Deliveries received | Confirmed below 1 s | p95 upper bound | Maximum upper bound |
+|---|---:|---:|---:|---:|---:|
+| [GitHub runner](https://github.com/dhruvKuchekar123/krikbuzz-live/actions/runs/52059529082) | 50/50 | 5,000 | 5,000 | 469 ms | 675 ms |
+| Windows PC | 35/50 | 4,193 | 3,409 | 2,131 ms | 13,179 ms |
+
+Both replay probes recovered three consecutive balls before the next live ball.
+On the PC, 807 deliveries were missing, 583 arrived at least one second late and 201 were uncertain.
+The 15 affected connections closed abnormally before the server's 30-second heartbeat timeout.
+Time before broadcast peaked at 240 ms in both runs. The precise source of the transport failures remains unresolved.
+
+## At 100,000 fans
+
+The browser currently refreshes player figures from the snapshot endpoint on each live ball.
+At 100,000 fans and one ball every 2.5 seconds that can average 40,000 snapshot requests per second in bursts.
+First send player deltas over the existing socket and cache snapshots for initial joins.
+The current hub is process-local. For multiple instances, use one simulator writer, distribute committed
+events through Redis, and recover gaps from durable MongoDB history. Bound slow-client queues and load-test replay separately.
+
+## Before judging
+
+Check that the snapshot sequence advances and the live page receives a new delivery.
+Health alone only verifies HTTP availability. Railway outbound addresses can rotate after deployment.
+If matches return 503, compare the current service egress with the temporary Atlas entry and its expiry.
+The current Atlas entry expires on 1 January 2027 at 15:42:10 UTC. Check free hosting and AI quotas before the demo.

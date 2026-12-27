@@ -13,6 +13,9 @@ Use one public HTTPS origin. Request and response bodies use JSON. Protected rou
 | POST /api/auth/login | Public | email, password | 200 with token and user |
 | GET /api/auth/me | Fan or admin | Bearer token | 200 with the current public user from the database |
 | GET /api/matches | Public | None | 200 with matches array containing demo, current score, cycle, innings, lastSeq and openPrediction |
+| GET /api/matches/:id | Public | None | Score, batting and bowling figures, chase, lastSeq, recentBalls and serverTime |
+| GET /api/matches/:id/predictions/me | Fan or admin | Bearer token | Current cycle and the caller's predictions |
+| GET /api/matches/:id/chat | Public | None | Latest 50 messages in the cycle, oldest first |
 | GET /api/matches/:id/balls?since=100 | Public | Exclusive non-negative integer cursor | 200 with balls array containing every stored ball after 100 in ascending order. Empty array if caught up. |
 | POST /api/matches/:id/predictions | Fan or admin | innings, over, bucket | 201 with prediction and pending status |
 | GET /api/matches/:id/leaderboard | Public | None | 200 with cycle and leaderboard array of rank, userId, name, points and correctPicks |
@@ -28,8 +31,7 @@ Send JSON with exactly the signup or login fields above. The server lowercases a
 email and trims names. Password whitespace is preserved. Signup always creates a fan.
 The access token expires in 24 hours. Supply it as `Authorization: Bearer <token>`.
 Only the database supplies the current role. Requests without a valid session receive
-401 and authenticated fans receive 403 on simulate. For now, an authorized admin reaches
-503 SIMULATOR_PENDING on demo until Step 2.2 implements the success response above.
+401 and authenticated fans receive 403 on simulate. Admin calls ensure the simulator is running and return the current sequence.
 
 ## Payload examples
 
@@ -38,7 +40,7 @@ Only the database supplies the current role. Requests without a valid session re
 | Prediction request | {"innings":1,"over":17,"bucket":"6-10"} |
 | Chat request | {"text":"Great over!"} |
 | Ask request | {"question":"Who is the top scorer?"} |
-| Answer based on example saved data | {"answer":"Rao leads with 65 runs from 40 balls."} |
+| Answer based on example saved data | {"answer":"Top score is 65 runs by IND-03."} |
 | Unsupported question | {"answer":"I can only answer questions from the stored match data."} |
 | Conflict | {"error":{"code":"OVER_LOCKED","message":"This over has started."}} |
 
@@ -56,7 +58,7 @@ Example delivery frame, also the shape used in the balls array:
 
 - With since, send every missing ball in increasing order before live balls. Explicit zero means full history. Without since, subscribe from the current point. The UI always provides the snapshot cursor.
 - The HTTP balls route defaults to zero. Never silently trim the replay. Reject malformed or negative cursors. If a cursor exceeds the latest stored sequence, request a fresh snapshot.
-- Additional event types support the UI. Only ball frames advance the replay cursor. A commentary frame carries matchId, ballSeq and text. A chat frame carries matchId and message. A leaderboard frame carries matchId, cycle and leaderboard. A match frame carries phase, cycle, innings and openPrediction. A synced frame reports the last replayed sequence.
+- Only ball frames advance the replay cursor. A commentary frame carries matchId, ballSeq and text. A chat frame carries matchId, cycle and message. A leaderboard frame carries matchId, cycle and leaderboard. The HTTP snapshot supplies phase, cycle, innings and openPrediction. A synced frame reports the last replayed sequence. Live ball frames also carry fanoutAt in epoch milliseconds.
 - Reject unknown matches before upgrade. Use heartbeats, bounded queues and backoff. Keep private account and prediction details out of public frames.
 
 Step 2.4 runs one simulator and one WebSocket hub in the same process. Each successful
@@ -93,8 +95,8 @@ includes up to twelve recent deliveries across innings and cycle boundaries, old
 first. Read its lastSeq and request /api/matches/demo/balls?since=N with that value
 to resume. Replay captures the latest committed sequence at request start and
 streams the full interval in ascending order as one JSON object. A future cursor
-returns HTTP 409 with CURSOR_AHEAD and lastSeq. openPrediction is null until
-prediction windows are implemented.
+returns HTTP 409 with CURSOR_AHEAD and lastSeq. openPrediction contains cycle,
+innings and over when a pick is available. Otherwise it is null.
 
 Run node tools/check-match-reads.js with the existing MONGODB_URI to compare the
 actual HTTP responses with Atlas and recalculate the current innings score from
