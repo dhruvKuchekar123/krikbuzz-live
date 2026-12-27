@@ -3,10 +3,47 @@ import { once } from 'node:events'
 import { setTimeout as wait } from 'node:timers/promises'
 import WebSocket from 'ws'
 
-// Start the normal backend locally. Both latency timestamps use the same host clock.
-process.env.PORT = '38148'
-await import('../server/index.js')
-const origin = 'http://127.0.0.1:38148'
+const remote = process.argv.includes('--public')
+const socketFamily = process.argv.includes('--ipv6') ? 6 : 4
+const origin = remote ? 'https://krikbuzz-live-production-7ddbf1ef.up.railway.app' : 'http://127.0.0.1:38148'
+if (!remote) {
+  process.env.PORT = '38148'
+  await import('../server/index.js')
+}
+
+async function readJson(path) {
+  for (let attempt = 1; ; attempt++) {
+    const started = Date.now()
+    try {
+      const response = await fetch(origin + path, {
+        signal: AbortSignal.timeout(10000),
+      })
+      const body = await response.json()
+      return { status: response.status, body, started, received: Date.now() }
+    } catch (error) {
+      if (!remote || attempt >= 3) {
+        throw new Error(`${path}: ${error.cause?.code ?? error.message}`, { cause: error })
+      }
+      await wait(250)
+    }
+  }
+}
+
+// The snapshot serverTime was sampled between local request and response.
+// The offset interval bounds server time minus client time.
+async function clockBounds() {
+  if (!remote) return { low: 0, high: 0 }
+  let low = -Infinity, high = Infinity
+  for (let i = 0; i < 5; i++) {
+    const { status, body, started, received } = await readJson('/api/matches/demo')
+    assert.equal(status, 200, 'Clock probe did not receive a match snapshot')
+    const serverTime = Date.parse(body.serverTime)
+    low = Math.max(low, serverTime - received - 1)
+    high = Math.min(high, serverTime - started + 1)
+  }
+  assert.ok(low <= high, 'Inconsistent clock samples')
+  return { low, high }
+}
 const peers = []
 async function until(check, timeout = 30000) {
   const start = performance.now()
@@ -16,53 +53,129 @@ async function until(check, timeout = 30000) {
   }
 }
 function join(since) {
-  const ws = new WebSocket(origin.replace('http:', 'ws:') + '/ws?matchId=demo&since=' + since)
-  const peer = { ws, rows: [], synced: false }
+  const ws = new WebSocket(origin.replace(/^http/, 'ws') + '/ws?matchId=demo&since=' + since,
+    remote ? { family: socketFamily, handshakeTimeout: 20000 } : undefined)
+  const peer = { ws, rows: [], synced: false, id: peers.length + 1 }
+  ws.on('upgrade', response => { peer.requestId = response.headers['x-railway-request-id'] })
+  ws.on('ping', payload => { peer.lastPing = Date.now(); peer.serverSeq = payload.toString().slice(0, 16) })
+  ws.on('pong', () => { peer.lastPong = Date.now() })
   peers.push(peer)
   ws.on('message', raw => {
     const row = JSON.parse(raw)
-    if (row.type === 'synced') peer.synced = true
-    if (row.type === 'ball') peer.rows.push({ row, received: Date.now() })
+    if (row.type === 'synced') { peer.synced = true; peer.head = row.lastSeq }
+    if (row.type === 'ball') peer.rows.push({ row, received: Date.now(), live: peer.synced })
   })
-  ws.on('error', () => {})
+  ws.on('error', error => { peer.issue = error.code ?? error.message })
+  ws.on('close', code => { peer.issue ??= `closed (${code})` })
   return peer
 }
+
+async function joinFan(since) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const peer = join(since)
+    await until(() => peer.synced || peer.issue, 25000).catch(() => {
+      peer.issue ??= 'sync timed out'
+    })
+    if (peer.synced && peer.ws.readyState === WebSocket.OPEN) return peer
+    peer.ws.terminate()
+    if (attempt === 3) throw new Error(`Unable to sync a fan: ${peer.issue}`)
+  }
+}
+
 async function verify() {
   let snapshot
   for (let i = 0; i < 60; i++) {
-    const res = await fetch(origin + '/api/matches/demo')
-    if (res.ok) { snapshot = await res.json(); break }
+    const { status, body } = await readJson('/api/matches/demo')
+    if (status === 200) { snapshot = body; break }
+    assert.equal(status, 503, 'Unexpected match API response')
     await wait(500)
   }
   assert.ok(snapshot)
-  const fans = Array.from({ length: 50 }, () => join(snapshot.lastSeq))
-  await until(() => fans.every(f => f.synced))
+  if (remote) console.log('Public WebSocket address family', socketFamily)
+  const fans = []
+  for (let batch = 0; batch < 10; batch++) {
+    const latest = fans.at(-1)
+    const since = latest?.rows.at(-1)?.row.seq ?? latest?.head ?? snapshot.lastSeq
+    fans.push(...await Promise.all(Array.from({ length: 5 }, () => joinFan(since))))
+    if (fans.length % 10 === 0) console.log('Public fans synced', fans.length)
+  }
+  assert.ok(fans.every(fan => fan.ws.readyState === WebSocket.OPEN), 'A fan disconnected during warmup')
+  const before = await clockBounds()
   console.log('All 50 sockets synced at starting snapshot', snapshot.lastSeq)
-  const extra = join(snapshot.lastSeq)
+  const extra = await joinFan((await readJson('/api/matches/demo')).body.lastSeq)
   await until(() => extra.synced && extra.rows.length > 0)
   const last = extra.rows.at(-1).row.seq
   const closed = once(extra.ws, 'close')
   extra.ws.close()
   await closed
-  await until(() => fans[0].rows.at(-1)?.row.seq >= last + 3)
-  const returning = join(last)
-  await until(() => returning.synced && returning.rows.at(-1)?.row.seq >= last + 4)
-  const history = await (await fetch(origin + '/api/matches/demo/balls?since=' + last)).json()
-  assert.deepEqual(returning.rows.slice(0,4).map(r => r.row), history.balls.slice(0,4))
-  console.log('PASS MongoDB reconnect and resumed live feed after', last)
-  const start = fans[0].rows.at(-1).row.seq + 1
-  const progress = setInterval(() => console.log('Live check', fans[0].rows.at(-1)?.row.seq, 'of', start + 99), 30000)
+  const replayDeadline = Date.now() + 45000
+  while ((await readJson('/api/matches/demo')).body.lastSeq < last + 3) {
+    assert.ok(Date.now() < replayDeadline, 'Simulator did not advance during reconnect test')
+    await wait(500)
+  }
+  const returning = await joinFan(last)
+  await until(() => returning.rows.at(-1)?.row.seq > returning.head)
+  const { status, body: history } = await readJson('/api/matches/demo/balls?since=' + last)
+  assert.equal(status, 200, 'Replay API did not return the saved balls')
+  assert.ok(returning.head >= last + 3)
+  const replay = returning.rows.filter(r => !r.live).map(r => r.row)
+  const facts = ({ commentary, ...delivery }) => delivery
+  assert.deepEqual(replay.map(facts), history.balls.filter(row => row.seq <= returning.head).map(facts))
+  assert.deepEqual(replay.map(row => row.seq), Array.from({ length: returning.head - last }, (_, i) => last + i + 1))
+  assert.equal(returning.rows.find(r => r.live)?.row.seq, returning.head + 1)
+  console.log('PASS reconnect:', replay.length, 'consecutive replay balls through', returning.head,
+    'then live seq', returning.head + 1)
+  returning.ws.close()
+  const start = (await readJson('/api/matches/demo')).body.lastSeq + 1
+  const end = start + 99
+  const reportCoverage = () => {
+    const counts = fans.map(fan => new Set(fan.rows.filter(r => r.live && r.row.seq >= start && r.row.seq <= end)
+      .map(r => r.row.seq)).size)
+    console.log({ start, end, completeFans: counts.filter(count => count === 100).length,
+      minBallsPerFan: Math.min(...counts), maxBallsPerFan: Math.max(...counts),
+      receivedPairs: counts.reduce((total, count) => total + count, 0) })
+    const latest = Math.max(...fans.map(fan => fan.rows.at(-1)?.row.seq ?? fan.head))
+    console.log('Lagging connections', fans.filter(fan => latest - (fan.rows.at(-1)?.row.seq ?? fan.head) > 2).map(fan => ({
+      id: fan.id, seq: fan.rows.at(-1)?.row.seq ?? fan.head, serverSeq: fan.serverSeq, requestId: fan.requestId,
+      serverPingAgeMs: fan.lastPing ? Date.now() - fan.lastPing : null,
+      pongAgeMs: fan.lastPong ? Date.now() - fan.lastPong : null, close: fan.issue
+    })))
+  }
+  const probes = setInterval(() => {
+    for (const fan of fans) if (fan.ws.readyState === WebSocket.OPEN) fan.ws.ping()
+  }, 10000)
+  const progress = setInterval(reportCoverage, 30000)
   try {
-    await until(() => fans.every(f => f.rows.at(-1)?.row.seq >= start + 99), 360000)
-  } finally { clearInterval(progress) }
+    await until(() => fans.every(fan => fan.rows.at(-1)?.row.seq >= end), 300000)
+      .catch(error => console.warn('Collection window ended:', error.message))
+  } finally {
+    clearInterval(probes)
+    clearInterval(progress)
+    reportCoverage()
+  }
   const delays = []
+  const after = await clockBounds()
+  const offset = Math.max(before.high, after.high)
+  const arrivals = new Map()
   for (const fan of fans) {
     const rows = fan.rows.filter(r => r.row.seq >= start && r.row.seq < start + 100)
-    assert.deepEqual(rows.map(r => r.row.seq), Array.from({ length: 100 }, (_,i) => start + i))
-    delays.push(...rows.map(r => r.received - Date.parse(r.row.createdAt)))
+    assert.deepEqual(rows.map(r => r.row.seq), [...new Set(rows.map(r => r.row.seq))].sort((a,b) => a-b))
+    assert.ok(rows.every(r => r.live))
+    for (const { row, received } of rows) {
+      const times = arrivals.get(row.seq) ?? []
+      times.push(received)
+      arrivals.set(row.seq, times)
+    }
+    delays.push(...rows.map(r => r.received + offset - Date.parse(r.row.createdAt)))
   }
   delays.sort((a,b) => a-b)
-  console.log('MongoDB loopback pairs, p95 ms, max ms, late pairs', delays.length, delays[4749], delays.at(-1), delays.filter(d => d >= 1000).length)
+  const spreads = [...arrivals.values()].map(times => Math.max(...times) - Math.min(...times)).sort((a,b) => a-b)
+  console.log('Same-ball arrival spread across fans (independent of clock offset or database commit)', {
+    p95Ms: spreads[Math.ceil(spreads.length * 0.95) - 1], maxMs: spreads.at(-1),
+    ballsWithSpreadOverOneSecond: spreads.filter(ms => ms >= 1000).length
+  })
+  console.log({origin, start, end, before, after, pairs: delays.length, p95UpperMs: delays[Math.ceil(delays.length * .95) - 1], maxUpperMs: delays.at(-1), upperBoundsAtLeastOneSecond: delays.filter(d => d >= 1000).length})
+  assert.equal(delays.length, 5000, 'Missing deliveries in the 50-fan live window')
   assert.ok(delays.at(-1) < 1000)
 }
 try { await verify() } catch (error) {

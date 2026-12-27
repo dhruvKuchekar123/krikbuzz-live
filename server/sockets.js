@@ -59,13 +59,24 @@ export function attachSockets(server, store = atlas, events = ballEvents) {
     }
   }
   events.on('ball', publish)
+  function publishUpdate(frame) {
+    const room = rooms.get(frame.matchId)
+    if (!room) return
+    const data = JSON.stringify(frame)
+    for (const peer of room) {
+      if (peer.socket.readyState === WebSocket.OPEN && peer.socket.bufferedAmount < 256 * 1024) {
+        peer.socket.send(data)
+      }
+    }
+  }
+  events.on('update', publishUpdate)
   hub.on('connection', async (socket, id, since) => {
     const room = rooms.get(id) ?? new Set()
     rooms.set(id, room)
-    const peer = { socket, last: since, pending: new Map(), alive: true }
+    const peer = { socket, last: since, pending: new Map(), lastPongAt: Date.now() }
     room.add(peer)
     socket.on('error', () => socket.terminate())
-    socket.on('pong', () => { peer.alive = true })
+    socket.on('pong', () => { peer.lastPongAt = Date.now() })
     socket.once('close', () => {
       room.delete(peer)
       if (!room.size) rooms.delete(id)
@@ -98,14 +109,20 @@ export function attachSockets(server, store = atlas, events = ballEvents) {
   })
   const heartbeat = setInterval(() => {
     for (const room of rooms.values()) for (const peer of room) {
-      if (!peer.alive) peer.socket.terminate()
-      else if (peer.socket.readyState === WebSocket.OPEN) {
-        peer.alive = false
-        peer.socket.ping()
+      if (peer.socket.readyState !== WebSocket.OPEN) continue
+      if (Date.now() - peer.lastPongAt >= 30000) {
+        console.warn('WebSocket pong timeout', { lastSeqSent: peer.last, queuedBytes: peer.socket.bufferedAmount })
+        peer.socket.terminate()
+      } else {
+        peer.socket.ping(String(peer.last ?? 0))
       }
     }
-  }, 30000).unref()
-  hub.once('close', () => { clearInterval(heartbeat); events.off('ball', publish) })
+  }, 10000).unref()
+  hub.once('close', () => {
+    clearInterval(heartbeat)
+    events.off('ball', publish)
+    events.off('update', publishUpdate)
+  })
   server.once('close', () => hub.close())
   return hub
 }

@@ -2,7 +2,7 @@ import express from 'express'
 import mongoose from 'mongoose'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { scorecard, chaseInfo } from './scoring.js'
+import { scorecard, chaseInfo, predictionWindow } from './scoring.js'
 
 const router = express.Router()
 export { router as matchRoutes }
@@ -11,7 +11,7 @@ function summary(state) {
   return {
     id: state.matchId, battingTeam: state.battingTeam, bowlingTeam: state.bowlingTeam,
     phase: state.phase, cycle: state.cycle, innings: state.innings, lastSeq: state.lastSeq,
-    score: scorecard(state), result: state.result, openPrediction: state.openPrediction ?? null
+    score: scorecard(state), result: state.result, openPrediction: predictionWindow(state)
   }
 }
 

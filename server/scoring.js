@@ -17,6 +17,15 @@ function openOver(number) {
   return { number, runs: 0, legalBalls: 0, firstSeq: null, status: 'open' }
 }
 
+export function predictionWindow(state, now = Date.now()) {
+  const { phase, innings, cycle, over } = state
+  if ((phase === 'inningsBreak' || over.firstSeq == null) && state.nextBallAt <= now) return null
+  if (phase === 'inningsBreak') return { cycle, innings: 2, over: 1 }
+  if (phase !== 'live') return null
+  const number = over.firstSeq == null ? over.number : over.number + 1
+  return number <= inningsLimit / ballsPerOver ? { cycle, innings, over: number } : null
+}
+
 function startInnings(matchId, cycle, lastSeq, battingTeam, bowlingTeam, target) {
   return {
     matchId, cycle, lastSeq, battingTeam, bowlingTeam, target,

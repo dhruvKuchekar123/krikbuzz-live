@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { ensureDemo } from './simulator.js'
 import { prepareUsers } from './users.js'
+import { startAI } from './ai.js'
 import { randomUUID } from 'node:crypto'
 import { isIPv4 } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -26,6 +27,7 @@ export async function startDatabase(uri) {
     try {
       await connectDatabase(uri)
       await ensureDemo()
+      void initializeAI()
       return
     } catch (error) {
       console.error('Database startup failed', error.name, error.code)
@@ -33,6 +35,18 @@ export async function startDatabase(uri) {
       if (process.env.RAILWAY_PROJECT_ID && attempts < 3) await reportEgress()
       attempts++
       await delay(Math.min(60000, 10000 * attempts))
+    }
+  }
+}
+
+async function initializeAI() {
+  while (mongoose.connection.readyState === 1) {
+    try {
+      await startAI(mongoose.connection)
+      return
+    } catch (error) {
+      console.error('AI initialization failed', error.name, error.code)
+      await delay(15000)
     }
   }
 }

@@ -1,5 +1,7 @@
 import mongoose from 'mongoose'
 import { ballEvents } from './ball-events.js'
+import { persistDelivery } from './commit-delivery.js'
+import { readLeaderboard, settleOver, winningBucket } from './predictions.js'
 import { createMatch, startChase, scoreDelivery } from './scoring.js'
 
 const interval = 2500
@@ -25,7 +27,10 @@ export async function prepareSimulation(db, matchId) {
   await Promise.all([
     db.collection('balls').createIndex({ matchId: 1, seq: 1 }, { unique: true }),
     db.collection('innings').createIndex({ matchId: 1, cycle: 1, innings: 1 }, { unique: true }),
-    db.collection('overs').createIndex({ matchId: 1, cycle: 1, innings: 1, over: 1 }, { unique: true })
+    db.collection('overs').createIndex({ matchId: 1, cycle: 1, innings: 1, over: 1 }, { unique: true }),
+    db.collection('overs').createIndex({ settlementStatus: 1 }),
+    db.collection('predictions').createIndex({ matchId: 1, cycle: 1, innings: 1, over: 1, userId: 1 }, { unique: true }),
+    db.collection('predictions').createIndex({ matchId: 1, cycle: 1, status: 1, userId: 1 })
   ])
   await db.collection('matches').updateOne({ _id: matchId }, {
     $setOnInsert: { ...createMatch({ matchId }), nextBallAt: new Date() }
@@ -44,14 +49,23 @@ export async function tick(connection, matchId, choose, now = new Date()) {
     const nextBallAt = new Date(scheduled > +now ? scheduled : +now + interval)
     const identity = { matchId, cycle: state.cycle, innings: state.innings }
     const { _id, nextBallAt: oldDeadline, ...snapshot } = state
-    await matches.replaceOne({ _id: matchId, lastSeq: saved.lastSeq }, { ...snapshot, nextBallAt }, { session })
     const frame = { ...ball, createdAt: now }
-    await db.collection('balls').insertOne({ ...frame }, { session })
-    await db.collection('innings').replaceOne(identity, snapshot, { session, upsert: true })
-    await db.collection('overs').updateOne({ ...identity, over: over.number }, { $set: over }, { session, upsert: true })
-    return { nextBallAt, frame }
+    let refresh = state.cycle !== saved.cycle
+    if (over.status === 'complete' || over.status === 'void') {
+      const changed = await settleOver(db, identity, over, state.phase !== 'live', now, session)
+      over.winningBucket = over.status === 'complete' ? winningBucket(over.runs) : null
+      over.settlementStatus = 'settled'
+      refresh ||= changed > 0
+    }
+    await persistDelivery(connection, session, saved, snapshot, frame, over, nextBallAt)
+    return { nextBallAt, frame, refresh }
   }, { writeConcern: { w: 'majority' } })
   if (committed.frame) ballEvents.emit('ball', committed.frame)
+  if (committed.refresh) {
+    const { cycle } = committed.frame
+    const leaderboard = await readLeaderboard(db, matchId, cycle)
+    ballEvents.emit('update', { type: 'leaderboard', matchId, cycle, leaderboard })
+  }
   return committed.nextBallAt
 }
 

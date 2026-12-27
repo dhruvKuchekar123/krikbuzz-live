@@ -16,7 +16,7 @@ function publicUser(user) {
   return { id: String(user._id), email: user.emailNormalized, name: user.name, role: user.role }
 }
 
-export function authRouter(store, secret, simulationStatus) {
+export function authRouter(store, secret, simulationStatus, registerFeatures) {
   const router = express.Router()
   const parse = express.json({ limit: '8kb' })
   function available(req, res, next) {
@@ -80,6 +80,7 @@ export function authRouter(store, secret, simulationStatus) {
     if (req.params.id !== 'demo') return fail(res, 404, 'NOT_FOUND', 'Match not found.')
     return res.json(await simulationStatus())
   })
+  registerFeatures?.(router, signedIn, parse)
   router.use((error, req, res, next) => {
     if (error.type === 'entity.too.large') return fail(res, 413, 'TOO_LARGE', 'Body too large.')
     if (error.status >= 400 && error.status < 500) return fail(res, 400, 'INVALID_BODY', 'Invalid JSON body.')

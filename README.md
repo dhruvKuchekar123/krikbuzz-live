@@ -1,8 +1,18 @@
 # Krikbuzz Live
 
-Step 1.4 provides a [hosted status page](https://krikbuzz-live-production-7ddbf1ef.up.railway.app/),
-HTTP health, a WebSocket transport check and a MongoDB startup check.
-Match simulation and ball replay are pending.
+Open the [match centre](https://krikbuzz-live-production-7ddbf1ef.up.railway.app/) to follow the demo.
+The React client reads the current score, subscribes to sequenced WebSocket deliveries,
+and reconnects from its last contiguous sequence. The server commits the score and ball
+in one MongoDB 8 transaction before publishing the delivery.
+
+Fans can sign in, predict the next over, view the leaderboard, chat and ask about stored
+match statistics. Set GEMINI_API_KEY on the server to enable Gemini moderation, question
+classification and commentary. The commentary worker validates and caches an AI phrase
+per outcome and fills in the actual striker for each delivery. The scorer never waits for Gemini.
+
+Run `node tools/check-release.js --live-ai` with GEMINI_API_KEY and MONGOD_PATH set
+for a disposable replica-set test. Run `node tools/check-live-balls.js --public`
+to measure reconnect order and 50 concurrent fans across 100 public deliveries.
 
 ## Run locally
 
