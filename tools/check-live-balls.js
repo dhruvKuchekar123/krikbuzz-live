@@ -159,6 +159,7 @@ async function verify() {
   const transportUpperMs = []
   const after = await clockBounds()
   const offset = Math.max(before.high, after.high)
+  const uncertainty = offset - Math.min(before.low, after.low)
   const arrivals = new Map()
   for (const fan of fans) {
     const rows = fan.rows.filter(r => r.row.seq >= start && r.row.seq < start + 100)
@@ -185,7 +186,13 @@ async function verify() {
     p95Ms: spreads[Math.ceil(spreads.length * 0.95) - 1], maxMs: spreads.at(-1),
     ballsWithSpreadOverOneSecond: spreads.filter(ms => ms >= 1000).length
   })
-  console.log({origin, start, end, before, after, pairs: delays.length, p95UpperMs: delays[Math.ceil(delays.length * .95) - 1], maxUpperMs: delays.at(-1), upperBoundsAtLeastOneSecond: delays.filter(d => d >= 1000).length})
+  console.log({
+    origin, start, end, before, after, pairs: delays.length,
+    p95UpperMs: delays[Math.ceil(delays.length * .95) - 1], maxUpperMs: delays.at(-1),
+    confirmedUnderOneSecond: delays.filter(d => d < 1000).length,
+    confirmedAtLeastOneSecond: delays.filter(d => d - uncertainty >= 1000).length,
+    uncertain: delays.filter(d => d >= 1000 && d - uncertainty < 1000).length
+  })
   assert.equal(delays.length, 5000, 'Missing deliveries in the 50-fan live window')
   assert.ok(delays.at(-1) < 1000)
 }
