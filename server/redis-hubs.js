@@ -23,7 +23,7 @@ export async function attachRedisHubs(server, mongoUri, redisUrl, events = ballE
   let next = 0
   function reset() {
     for (const child of slots) {
-      if (child?.isConnected()) child.send({type:'reset'})
+      if (child?.connected) child.send({type:'reset'})
     }
   }
   function publish(frame) {
@@ -60,7 +60,7 @@ export async function attachRedisHubs(server, mongoUri, redisUrl, events = ballE
   server.on('upgrade', (req, socket, head) => {
     const index = next++ % slots.length
     const child = slots[index] ?? slots[1-index]
-    if (!child?.isConnected() || publisher.status !== 'ready') {
+    if (!child?.connected || publisher.status !== 'ready') {
       socket.end('HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n')
       return
     }
