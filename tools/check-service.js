@@ -18,7 +18,10 @@ for (const since of [Math.max(0, lastSeq - 1), lastSeq]) {
   const signal = AbortSignal.timeout(20000)
   try {
     const [message] = await once(socket, 'message', { signal })
-    assert.deepEqual(JSON.parse(message), { type: 'connected', matchId: 'demo' })
+    const hello = JSON.parse(message)
+    assert.equal(hello.type, 'connected')
+    assert.equal(hello.matchId, 'demo')
+    assert.ok(['1', '2', 'single'].includes(hello.instance))
     const pong = once(socket, 'pong', { signal })
     socket.ping('krikbuzz')
     assert.equal((await pong)[0].toString(), 'krikbuzz')

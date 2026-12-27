@@ -27,13 +27,15 @@ Keep a second browser profile open to show fan chat. Use a fresh fan account.
 
 | Check | Observed result |
 |---|---|
-| Public history | 180 deliveries ending at 52311, no cursor gaps, no mismatches for runs, wickets or legal balls within innings. Maximum creation gap 2,504 ms. All 180 had commentary. |
+| Public history | 301 consecutive deliveries checked against the preceding score, including extras, wickets, legal balls, overs and run rate. Maximum creation gap 2,505 ms. All 301 had commentary. |
 | Public prediction | Cycle 219, innings 2, over 9. The 6-10 pick earned 10 points for 9 runs. A duplicate returned 409. The live leaderboard updated. |
 | Chat and Ask | Approved chat arrived by WebSocket. Six concurrent abusive requests produced five 422 responses and one 429. A future outcome was refused. |
 | Player questions | In cycle 243, English and Hinglish questions both returned Sipho Nkosi with 19 runs off 8 balls and Andre Venter with 4 wickets. The batting figures and replay confirmed the answers. Use a player from the current scorecard during the demo. Ambiguous names prompt clarification. |
 | Team rotation | Australia finished at 153/10 on sequence 53481. England vs New Zealand started on 53482. The open browser switched fixtures without a manual refresh. |
-| Browser | Edge at 320, 390, 768 and 1440 pixels opened all five tabs without horizontal overflow. Signup, login and Escape worked. During an 11-second offline check the last score stayed visible and the client received 52295 through 52302 after reconnecting. |
-| Automated checks | 40 default tests passed. The conditional prediction integration test also passed on a disposable MongoDB 8 replica set. Production build passed. |
+| Browser | Edge at 320, 390, 768 and 1440 pixels opened all six tabs without horizontal overflow. Escape closed the login dialog. Offline reload showed 167/0 and reconnect updated to 169/1. |
+| Authentication | Public signup and login passed. An invalid token received 401 on simulate on retry after one timeout. A signed-in fan received 403. Admin acceptance and role revocation were checked locally. |
+| Ask | Direct and conversational top-scorer questions returned Owen Hartley with 87 runs. The live replay confirmed the score. The Hinglish wicket query returned Will Archer with one wicket. A question about tomorrow's winner was refused. |
+| Automated checks | 45 tests passed in the default run. The skipped prediction integration test passed separately on a disposable MongoDB 8 replica set. Production build and public WebSocket handshake, ping and close passed. |
 
 ### Redis WebSocket results
 
