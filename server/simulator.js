@@ -2,7 +2,7 @@ import mongoose from 'mongoose'
 import { nextFixture } from '../shared/teams.js'
 import { ballEvents } from './ball-events.js'
 import { persistDelivery } from './commit-delivery.js'
-import { readLeaderboard, settleOver, winningBucket } from './predictions.js'
+import { readLeaderboard, settlementWrites, winningBucket } from './predictions.js'
 import { createMatch, startChase, scoreDelivery } from './scoring.js'
 
 const interval = 2500
@@ -51,14 +51,14 @@ export async function tick(connection, matchId, choose, now = new Date(), cache)
     const identity = { matchId, cycle: state.cycle, innings: state.innings }
     const { _id, nextBallAt: oldDeadline, ...snapshot } = state
     const frame = { ...ball, createdAt: now }
-    let refresh = state.cycle !== saved.cycle
+    let writes = []
     if (over.status === 'complete' || over.status === 'void') {
-      const changed = await settleOver(db, identity, over, state.phase !== 'live', now, session)
+      writes = settlementWrites(identity, over, state.phase !== 'live', now)
       over.winningBucket = over.status === 'complete' ? winningBucket(over.runs) : null
       over.settlementStatus = 'settled'
-      refresh ||= changed > 0
     }
-    await persistDelivery(connection, session, saved, snapshot, frame, over, nextBallAt)
+    const changed = await persistDelivery(connection, session, saved, snapshot, frame, over, nextBallAt, writes)
+    const refresh = state.cycle !== saved.cycle || changed
     return { nextBallAt, frame, refresh, snapshot: { ...snapshot, nextBallAt } }
   }, { writeConcern: { w: 'majority' } })
   let committed

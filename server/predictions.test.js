@@ -6,7 +6,7 @@ import express from 'express'
 import mongoose from 'mongoose'
 import { ballEvents } from './ball-events.js'
 import { createMatch, predictionWindow, scoreDelivery } from './scoring.js'
-import { pickPoints, registerPredictions, settleOver, winningBucket } from './predictions.js'
+import { pickPoints, registerPredictions, settlementWrites, winningBucket } from './predictions.js'
 import { matchRoutes } from './matches.js'
 import { prepareSimulation, tick } from './simulator.js'
 
@@ -47,20 +47,22 @@ test('tick uses one bulk delivery write, settles only at boundaries and publishe
     if (name === 'matches') return { findOne: async () => ({ ...state, nextBallAt: deadline }) }
     assert.equal(name, 'predictions')
     return {
-      updateMany: async (filter, update, options) => {
-        assert.equal(options.session, session)
-        assert.equal(filter.status, 'pending')
-        pendingUpdates.push({ filter, update })
-        return { modifiedCount: 1 }
-      },
       aggregate: () => ({ toArray: async () => [{ _id: 'a', name: 'Alice', points: 10, correctPicks: 1 }] })
     }
   } }
   const connection = { db, getClient: () => ({ async bulkWrite(batch, options) {
     assert.equal(options.session, session)
-    assert.deepEqual(batch.map(op => op.namespace), ['fixture.matches', 'fixture.balls', 'fixture.innings', 'fixture.overs'])
+    assert.deepEqual(batch.slice(0,4).map(op => op.namespace), ['fixture.matches', 'fixture.balls', 'fixture.innings', 'fixture.overs'])
+    const updateResults = new Map([[0,{ matchedCount:1 }]])
+    for (const op of batch.slice(4)) {
+      assert.equal(options.verboseResults,true)
+      assert.equal(op.namespace,'fixture.predictions')
+      assert.equal(op.filter.status,'pending')
+      pendingUpdates.push(op)
+      updateResults.set(batch.indexOf(op),{modifiedCount:1})
+    }
     operations.push(batch)
-    return { matchedCount: 1, upsertedCount: 2, insertedCount: 1 }
+    return { matchedCount: 1, upsertedCount: 2, insertedCount: 1, updateResults }
   } }), async transaction(work) {
     committed = false
     const result = await work(session)
@@ -149,7 +151,8 @@ test('HTTP picks, duplicate race, locking, settlement, voids and cycle isolation
     [[1, 'a', 10, 1], [2, 'b', 3, 0], [3, 'c', 3, 0]])
   const identity = { matchId: 'demo', cycle: 1, innings: 1 }
   const over = await db.collection('overs').findOne({ ...identity, over: 1 })
-  assert.equal(await connection.transaction(session => settleOver(db, identity, over, false, now, session)), 0)
+  const [repeat] = settlementWrites(identity, over, false, now)
+  assert.equal((await db.collection('predictions').updateMany(repeat.filter, repeat.update)).modifiedCount, 0)
   assert.deepEqual(await board(), ranked)
   await deliver(wicket)
   assert.equal((await pick('a', { over: 3 })).status, 201)

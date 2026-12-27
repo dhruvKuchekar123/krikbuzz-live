@@ -68,6 +68,11 @@ export async function checkRedis(server, uri, start, deliver) {
       'replay',extra.instance,'to',returning.instance,'3 missed before 97 live')
     assert.ok(Math.max(...delays)<1000)
   } finally {
-    for (const peer of peers) peer.socket.terminate()
+    await Promise.all(peers.map(async ({socket}) => {
+      if (socket.readyState !== WebSocket.OPEN) return
+      const closed = once(socket,'close')
+      socket.close(1000,'Check finished')
+      await closed
+    }))
   }
 }

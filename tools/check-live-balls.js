@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { setTimeout as wait } from 'node:timers/promises'
 import WebSocket from 'ws'
 
@@ -59,13 +60,16 @@ function join(since) {
   const peer = { ws, rows: [], synced: false, id: peers.length + 1 }
   ws.on('upgrade', response => { peer.requestId = response.headers['x-railway-request-id'] })
   ws.on('ping', payload => { peer.lastPing = Date.now(); peer.serverSeq = payload.toString().slice(0, 16) })
-  ws.on('pong', () => { peer.lastPong = Date.now() })
+  ws.on('pong', () => {
+    peer.lastPong = Date.now()
+    if (peer.probeAt) peer.rtt = peer.lastPong - peer.probeAt
+  })
   peers.push(peer)
   ws.on('message', raw => {
     const row = JSON.parse(raw)
     if (row.type === 'connected') peer.instance = row.instance
     if (row.type === 'synced') { peer.synced = true; peer.head = row.lastSeq }
-    if (row.type === 'ball') peer.rows.push({ row, received: Date.now(), live: peer.synced })
+    if (row.type === 'ball') peer.rows.push({ row, received: Date.now(), live: peer.synced, rtt:peer.rtt })
   })
   ws.on('error', error => { peer.issue = error.code ?? error.message })
   ws.on('close', code => { peer.issue ??= `closed (${code})` })
@@ -152,8 +156,13 @@ async function verify() {
       pongAgeMs: fan.lastPong ? Date.now() - fan.lastPong : null, close: fan.issue
     })))
   }
+  const loop = monitorEventLoopDelay({resolution:10})
+  loop.enable()
   const probes = setInterval(() => {
-    for (const fan of fans) if (fan.ws.readyState === WebSocket.OPEN) fan.ws.ping()
+    for (const fan of fans) if (fan.ws.readyState === WebSocket.OPEN) {
+      fan.probeAt = Date.now()
+      fan.ws.ping()
+    }
   }, 10000)
   const progress = setInterval(reportCoverage, 30000)
   try {
@@ -161,6 +170,8 @@ async function verify() {
       .catch(error => console.warn('Collection window ended:', error.message))
   } finally {
     clearInterval(probes)
+    loop.disable()
+    console.log('Maximum client event loop interval ms',loop.max/1e6)
     clearInterval(progress)
     reportCoverage()
   }
@@ -176,15 +187,16 @@ async function verify() {
     const rows = fan.rows.filter(r => r.row.seq >= start && r.row.seq < start + 100)
     assert.deepEqual(rows.map(r => r.row.seq), [...new Set(rows.map(r => r.row.seq))].sort((a,b) => a-b))
     assert.ok(rows.every(r => r.live))
-    for (const { row, received } of rows) {
+    for (const { row, received, rtt } of rows) {
       const created = Date.parse(row.createdAt)
       const upperMs = received + offset - created
       if (upperMs >= 1000) outliers.push({
         instance: fan.instance, fan: fan.id, seq: row.seq, lowerMs: upperMs - uncertainty, upperMs,
+        received, priorPingRttMs:rtt, requestId:fan.requestId,
         beforeFanoutMs: row.fanoutAt - created, afterFanoutUpperMs: received + offset - row.fanoutAt
       })
       if (Number.isFinite(row.fanoutAt)) {
-        commitMs.set(row.seq, row.fanoutAt - Date.parse(row.createdAt))
+        commitMs.set(row.seq, Math.max(commitMs.get(row.seq) ?? 0, row.fanoutAt - created))
         transportUpperMs.push(received + offset - row.fanoutAt)
       }
       const times = arrivals.get(row.seq) ?? []
@@ -195,7 +207,9 @@ async function verify() {
   }
   delays.sort((a,b) => a-b)
   if (outliers.length) console.log('Slowest delivery bounds by worker',
-    outliers.sort((a,b) => b.upperMs-a.upperMs).slice(0,10))
+    outliers.sort((a,b) => b.upperMs-a.upperMs).slice(0,10).map(item=>({
+      ...item, behindFirstFanMs:item.received-Math.min(...arrivals.get(item.seq))
+    })))
   if (commitMs.size) console.log('Latency components', {
     measuredBalls: commitMs.size, maxBeforeFanoutMs: Math.max(...commitMs.values()),
     maxAfterFanoutUpperMs: Math.max(...transportUpperMs)
@@ -219,6 +233,13 @@ try { await verify() } catch (error) {
   console.error(error.message)
   process.exitCode = 1
 } finally {
-  for (const peer of peers) peer.ws.terminate()
+  await Promise.all(peers.map(async ({ws}) => {
+    if (ws.readyState !== WebSocket.OPEN) return
+    const closed = once(ws,'close').catch(()=>{})
+    ws.close(1000,'Check finished')
+    const force = setTimeout(()=>ws.terminate(),3000)
+    await closed
+    clearTimeout(force)
+  }))
   process.exit(process.exitCode ?? 0)
 }

@@ -18,6 +18,7 @@ const atlas = {
 export function attachSockets(server, store = atlas, events = ballEvents, instance = 'single') {
   const hub = new WebSocketServer({ noServer: true, maxPayload: 1024 })
   const rooms = new Map()
+  let pingSlot = 0
   server.on('upgrade', (req, stream, buffer) => {
     if (!URL.canParse(req.url, 'http://localhost')) {
       stream.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
@@ -45,7 +46,13 @@ export function attachSockets(server, store = atlas, events = ballEvents, instan
       peer.socket.close(1013, 'Reconnect with your last sequence')
       return
     }
-    peer.socket.send(data)
+    const started = Date.now()
+    peer.socket.send(data, error => {
+      const writeMs = Date.now() - started
+      if (error || writeMs >= 50) console.warn('WebSocket write delay', {
+        instance, seq, writeMs, requestId:peer.requestId, code:error?.code
+      })
+    })
     peer.last = seq
   }
 
@@ -75,7 +82,8 @@ export function attachSockets(server, store = atlas, events = ballEvents, instan
   hub.on('connection', async (socket, id, since, requestId) => {
     const room = rooms.get(id) ?? new Set()
     rooms.set(id, room)
-    const peer = { socket, requestId, last: since, pending: new Map(), lastPongAt: Date.now() }
+    const peer = { socket, requestId, last: since, pending: new Map(), lastPongAt: Date.now(),
+      nextPing:Date.now()+1000*(1+pingSlot++%10) }
     room.add(peer)
     socket.on('error', error => {
       console.warn('WebSocket transport error', { requestId, code: error.code, lastSeqSent: peer.last })
@@ -115,17 +123,20 @@ export function attachSockets(server, store = atlas, events = ballEvents, instan
       socket.close(1013, 'Reconnect with your last sequence')
     }
   })
+  // Spread control frames over the interval instead of pinging the room in one burst.
   const heartbeat = setInterval(() => {
+    const now = Date.now()
     for (const room of rooms.values()) for (const peer of room) {
       if (peer.socket.readyState !== WebSocket.OPEN) continue
       if (Date.now() - peer.lastPongAt >= 30000) {
         console.warn('WebSocket pong timeout', { requestId: peer.requestId, lastSeqSent: peer.last, queuedBytes: peer.socket.bufferedAmount })
         peer.socket.close(1013, 'Heartbeat timed out; reconnect from last sequence')
-      } else {
+      } else if (peer.nextPing <= now) {
+        peer.nextPing = now + 10000
         peer.socket.ping(String(peer.last ?? 0))
       }
     }
-  }, 10000).unref()
+  }, 1000).unref()
   hub.once('close', () => {
     clearInterval(heartbeat)
     events.off('ball', publish)

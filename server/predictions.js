@@ -50,26 +50,23 @@ async function submit(connection, matchId, user, body) {
   }, { writeConcern: { w: 'majority' } })
 }
 
-export async function settleOver(db, identity, over, ended, settledAt, session) {
+export function settlementWrites(identity, over, ended, settledAt) {
   const complete = over.status === 'complete'
   const winner = complete ? winningBucket(over.runs) : null
   const points = complete ? { $switch: { branches: buckets.map(bucket => ({
     case: { $eq: ['$bucket', bucket] }, then: pickPoints(bucket, winner)
   })), default: 0 } } : 0
-  const picks = db.collection('predictions')
   const pending = { ...identity, status: 'pending' }
-  const current = await picks.updateMany({ ...pending, over: over.number }, [{ $set: {
+  const writes = [{ filter:{ ...pending, over: over.number }, update:[{ $set: {
     status: complete ? 'scored' : 'void', points,
     winningBucket: winner, actualRuns: over.runs, settledAt
-  } }], { session })
-  let changed = current.modifiedCount
+  } }] }]
   if (ended && over.number < 20) {
-    const unused = await picks.updateMany({ ...pending, over: { $gt: over.number } }, {
+    writes.push({ filter:{ ...pending, over: { $gt: over.number } }, update:{
       $set: { status: 'void', points: 0, winningBucket: null, actualRuns: null, settledAt }
-    }, { session })
-    changed += unused.modifiedCount
+    } })
   }
-  return changed
+  return writes
 }
 
 export async function readLeaderboard(db, matchId, cycle) {
