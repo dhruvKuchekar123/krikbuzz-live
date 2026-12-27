@@ -199,4 +199,14 @@ function App() {
     </dialog>}
   </main>
 }
+const intro = document.getElementById('kickoff')
+if (intro) {
+  const dismiss = () => {
+    intro.remove()
+    window.removeEventListener('keydown', dismiss)
+  }
+  intro.addEventListener('pointerdown', dismiss)
+  window.addEventListener('keydown', dismiss)
+  setTimeout(dismiss, 2100)
+}
 createRoot(document.getElementById('root')).render(<App />)

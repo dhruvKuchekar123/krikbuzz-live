@@ -1,0 +1,77 @@
+/* Keep the opening independent of the JavaScript bundle and match connection. */
+#kickoff {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: white;
+  background: radial-gradient(ellipse at 50% 46%, #153e52, #102b40 42%, #061823);
+  animation: reveal-match .46s 1.55s cubic-bezier(.7,0,.25,1) forwards;
+}
+.opening-mark { width: min(96vw, 68vh, 460px); text-align: center; }
+.opening-mark svg { width: 100%; display: block; overflow: visible; }
+.opening-name {
+  font: italic 950 clamp(1.7rem, 7vw, 2.6rem)/1 "DM Sans", system-ui, sans-serif;
+  letter-spacing: -.06em;
+  margin: -9% 0 14%;
+  animation: name-in .4s .76s cubic-bezier(.15,.8,.2,1) both;
+}
+.opening-name i { color: #88f3c0; }
+/* Separate horizontal travel from gravity. Contact occurs at 420 and 840 ms. */
+.ball-x { animation: travel .84s linear both; }
+.ball-y { animation: rebound .84s linear both; }
+.spin { animation: seam .84s linear both; }
+.flight { stroke-dasharray: .18 1; animation: streak .84s linear both; }
+.bounce { transform-origin: -90px 51px; animation: ripple .32s .42s ease-out both; }
+.monogram { animation: strike .55s .43s cubic-bezier(.2,.8,.3,1) both; }
+.wave, .sparks { animation: ripple .65s .84s ease-out both; }
+.second { animation-delay: .95s; }
+.sparks { animation-duration: .42s; }
+@keyframes travel {
+  0% { transform: translateX(-178px); }
+  50% { transform: translateX(-90px); }
+  100% { transform: translateX(48px); }
+}
+@keyframes rebound {
+  0% { transform: translateY(-132px); animation-timing-function: cubic-bezier(.33,.06,.67,.4); }
+  50% { transform: translateY(48px); animation-timing-function: cubic-bezier(.33,.67,.67,1); }
+  76.4% { transform: translateY(-41px); animation-timing-function: cubic-bezier(.33,0,.67,.33); }
+  100% { transform: translateY(30px); }
+}
+@keyframes seam {
+  from { transform: rotate(-540deg); }
+  to { transform: rotate(0); }
+}
+@keyframes streak {
+  0% { stroke-dashoffset: .18; opacity: 0; }
+  25% { stroke-dashoffset: .02; opacity: .8; }
+  50% { stroke-dashoffset: -.30; }
+  63% { stroke-dashoffset: -.48; }
+  76% { stroke-dashoffset: -.59; opacity: .6; }
+  88% { stroke-dashoffset: -.68; }
+  100% { stroke-dashoffset: -.82; opacity: 0; }
+}
+@keyframes ripple {
+  from { transform: scale(.45); opacity: 0; }
+  12% { opacity: 1; }
+  to { transform: scale(2.6); opacity: 0; }
+}
+@keyframes strike {
+  0% { transform: translateX(-40px) scale(.6); opacity: 0; }
+  72% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+@keyframes name-in {
+  from { opacity: 0; transform: translateY(18px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes reveal-match {
+  from { clip-path: polygon(0 0, 100% 0, 100% 125%, 0 100%); }
+  99% { clip-path: polygon(0 0, 100% 0, 100% 0, 0 -25%); }
+  to { visibility: hidden; clip-path: inset(0 0 100%); }
+}
+@media (prefers-reduced-motion: reduce), print {
+  #kickoff { display: none; }
+}
