@@ -47,6 +47,11 @@ async function clockBounds() {
   return { low, high }
 }
 const peers = []
+function hasCommentary({ commentary: c }) {
+  return c?.status === 'ready' && c.source === 'ai-generated-template' &&
+    c.model === 'gemini-3.1-flash-lite' && typeof c.text === 'string' &&
+    c.text.trim().length > 0 && !/commentary pending|\bPLAYER\b/i.test(c.text)
+}
 async function until(check, timeout = 30000) {
   const start = performance.now()
   while (!check()) {
@@ -138,6 +143,9 @@ async function verify() {
   assert.deepEqual(replay.map(facts), history.balls.filter(row => row.seq <= returning.head).map(facts))
   assert.deepEqual(replay.map(row => row.seq), Array.from({ length: returning.head - last }, (_, i) => last + i + 1))
   assert.equal(returning.rows.find(r => r.live)?.row.seq, returning.head + 1)
+  assert.deepEqual(returning.rows.slice(0, replay.length + 1).map(r => r.row.seq),
+    Array.from({ length: replay.length + 1 }, (_, i) => last + i + 1))
+  console.log('Replay with AI commentary', replay.filter(hasCommentary).length, 'of', replay.length)
   console.log('PASS reconnect:', replay.length, 'consecutive replay balls through', returning.head,
     'then live seq', returning.head + 1)
   returning.ws.close()
@@ -176,6 +184,8 @@ async function verify() {
     reportCoverage()
   }
   const delays = []
+  const lines = new Map()
+  let withAI = 0, fastWithAI = 0
   const commitMs = new Map()
   const transportUpperMs = []
   const after = await clockBounds()
@@ -190,6 +200,13 @@ async function verify() {
     for (const { row, received, rtt } of rows) {
       const created = Date.parse(row.createdAt)
       const upperMs = received + offset - created
+      if (hasCommentary(row)) {
+        withAI++
+        if (upperMs < 1000) fastWithAI++
+        const variants = lines.get(row.seq) ?? new Set()
+        variants.add(row.commentary.text)
+        lines.set(row.seq, variants)
+      }
       if (upperMs >= 1000) outliers.push({
         instance: fan.instance, fan: fan.id, seq: row.seq, lowerMs: upperMs - uncertainty, upperMs,
         received, priorPingRttMs:rtt, requestId:fan.requestId,
@@ -206,6 +223,8 @@ async function verify() {
     delays.push(...rows.map(r => r.received + offset - Date.parse(r.row.createdAt)))
   }
   delays.sort((a,b) => a-b)
+  const inconsistent = [...lines.values()].filter(set => set.size > 1).length
+  console.log({ withAI, fastWithAI, sequencesWithAI: lines.size, inconsistent })
   if (outliers.length) console.log('Slowest delivery bounds by worker',
     outliers.sort((a,b) => b.upperMs-a.upperMs).slice(0,10).map(item=>({
       ...item, behindFirstFanMs:item.received-Math.min(...arrivals.get(item.seq))
@@ -227,6 +246,11 @@ async function verify() {
     uncertain: delays.filter(d => d >= 1000 && d - uncertainty < 1000).length
   })
   assert.equal(delays.length, 5000, 'Missing deliveries in the 50-fan live window')
+  if (remote) {
+    assert.equal(withAI, 5000, 'Missing inline Gemini commentary')
+    assert.equal(inconsistent, 0, 'Different lines for the same sequence')
+    assert.ok(replay.every(hasCommentary), 'Missing replay commentary')
+  }
   assert.ok(delays.at(-1) < 1000)
 }
 try { await verify() } catch (error) {
