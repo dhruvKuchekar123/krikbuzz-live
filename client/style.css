@@ -48,6 +48,16 @@ nav [aria-current] { background:#183649; color:white; }
 .panels,.predict { scroll-margin-top:6rem; }
 .panels { display:grid; gap:.8rem; }
 .view-analysis .analysis { display:block; }
+.view-analysis .live:has(.recap) { display:block; }
+.view-analysis .deliveries { display:none; }
+.view-live .recap { margin-bottom:.8rem; }
+.recap { border-top:4px solid #087656; }
+.recap .heading span { font-size:.8rem; font-weight:700; color:#08543f; background:#dbf5e9; padding:.25rem .6rem; border-radius:1rem; }
+.recap select { width:100%; min-height:44px; padding:.4rem; margin:.6rem 0; background:#edf4f3; border-radius:.5rem; }
+.recap .hint { margin:.4rem 0; }
+.recap li { display:flex; align-items:center; gap:.65rem; font-size:.93rem; }
+.recap li:last-child { border:0; padding-bottom:0; }
+.recap li b { flex:none; border-radius:50%; width:1.65rem; line-height:1.65rem; text-align:center; background:#15394a; color:white; }
 .analysis > .heading { padding:.45rem 0; }
 .analysis > .heading strong { font-size:.85rem; color:#086448; }
 .innings-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,22rem),1fr)); gap:.85rem; margin-top:.6rem; }

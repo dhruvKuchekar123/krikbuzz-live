@@ -97,7 +97,7 @@ export function useMatch(events) {
             publish()
             return
           }
-          if (b.type === 'chat' || b.type === 'leaderboard') {
+          if (b.type === 'chat' || b.type === 'leaderboard' || b.type === 'summary') {
             events.dispatchEvent(new CustomEvent(b.type, { detail: b }))
             return
           }

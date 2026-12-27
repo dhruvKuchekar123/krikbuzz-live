@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { scorecard, chaseInfo, predictionWindow } from './scoring.js'
+import { readSummaries } from './innings-summary.js'
 
 const router = express.Router()
 export { router as matchRoutes }
@@ -48,6 +49,11 @@ router.get('/:id', async (req, res) => {
     batting: state.batting, bowling: state.bowling, partnership: state.partnership,
     freeHit: state.freeHit, over: state.over, recentBalls: recent.reverse()
   })
+})
+
+router.get('/:id/summaries', async (req, res) => {
+  const { matchId, cycle } = res.locals.match
+  res.json({ summaries:await readSummaries(mongoose.connection.db, matchId, cycle) })
 })
 
 router.get('/:id/analysis', async (req, res) => {

@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { Utilities } from './Extras'
+import { Summaries } from './Summaries'
 import { createRoot } from 'react-dom/client'
 import { Login, useAccount } from './Account'
 import { Analysis } from './Analysis.jsx'
@@ -127,7 +128,10 @@ function App() {
     <nav aria-label="Match views">{tabs.map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav></div>
     <div id="panels" tabIndex={-1} className={'panels view-' + tab.toLowerCase()}>
       {match ? <React.Fragment key={match.cycle}>
-        <div className="live"><Feed balls={match.recentBalls.filter(b => b.cycle === match.cycle)}/></div>
+        <div className="live">
+          <Summaries events={events} cycle={match.cycle}/>
+          <div className="deliveries"><Feed balls={match.recentBalls.filter(b => b.cycle === match.cycle)}/></div>
+        </div>
         <div className="predict" ref={prediction} tabIndex={-1}><Predict key={privateKey} {...{match,status,account,events,selection,select}}/></div>
         <div className="scorecard"><Scorecard m={match}/></div>
         {tab === 'Analysis' && <div className="analysis"><Analysis match={match} status={status}/></div>}

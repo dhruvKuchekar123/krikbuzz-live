@@ -1,6 +1,7 @@
 import { prepareChat, readText, registerChat } from './chat.js'
 import { answerQuestion } from './ai-ask.js'
 import { runWorker } from './ai-commentary.js'
+import { startSummaries } from './innings-summary.js'
 
 const starts = new WeakMap()
 let active
@@ -16,8 +17,10 @@ export function startAI(connection) {
     ])
     active = connection
     const stop = runWorker(connection)
+    const stopSummaries = startSummaries(connection)
     connection.once('close', () => {
       stop()
+      stopSummaries()
       starts.delete(connection)
       if (active === connection) active = undefined
     })

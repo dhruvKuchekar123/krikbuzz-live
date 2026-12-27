@@ -74,6 +74,9 @@ export async function tick(connection, matchId, choose, now = new Date(), cache)
   committed ??= await commit()
   if (cache && committed.snapshot) cache.snapshot = committed.snapshot
   if (committed.frame) ballEvents.emit('ball', committed.frame)
+  if (committed.frame && committed.snapshot.phase !== 'live') {
+    ballEvents.emit('inningsEnd', committed.snapshot)
+  }
   if (committed.refresh) {
     const { cycle } = committed.frame
     const leaderboard = await readLeaderboard(db, matchId, cycle)

@@ -124,3 +124,7 @@ stored deliveries. It also creates and cleans up a temporary 150-delivery match.
 | 503 | Required AI or database service unavailable. Never fabricate an answer or publish unchecked chat. |
 
 Proposed validation limits: trimmed name 1 to 60 characters, valid normalized email, password at least eight characters and at most 72 UTF-8 bytes for bcrypt, chat 1 to 300 characters and question 1 to 500 characters. Treat user content as plain text. Test all required routes against the deployed origin.
+
+## Completed innings
+
+`GET /api/matches/:id/summaries` returns `{ "summaries": [...] }` for completed innings in the current and previous demo cycles, newest first. Each entry includes cycle, innings, battingTeam, lastSeq, summary, exactly three highlights and source (scorecard or Gemini model ID). WebSocket updates use `{ "type": "summary", "matchId": "demo", "recap": {...} }`. Replace the matching lastSeq on edits. These messages do not advance the ball cursor.
