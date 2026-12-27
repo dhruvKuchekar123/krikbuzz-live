@@ -39,6 +39,36 @@ function validLine(slots, text) {
   return lines.includes(text)
 }
 
+// Only outcome templates are cached. Names and totals always come from this ball.
+const templates = new WeakMap()
+function forDatabase(db) {
+  if (!templates.has(db)) templates.set(db, new Map())
+  return templates.get(db)
+}
+
+export async function warmCommentary(db) {
+  const rows = await db.collection('commentaryTemplates')
+    .find({ _id: /^v1\//, model, text: { $type: 'string' } }).toArray()
+  for (const row of rows) forDatabase(db).set(row._id.slice(3), row.text)
+}
+
+function render(ball, key, template) {
+  let text = template.replace('PLAYER', () => playerName(ball.strikerId))
+  const bowler = playerName(ball.bowlerId)
+  if (ball.wicket) text += ' A wicket for ' + bowler + '.'
+  else if (ball.legal && ball.scoreAfter.legalBalls % 6 === 0) {
+    text += ' End of over ' + ball.over + ', ' + ball.scoreAfter.runs + '/' + ball.scoreAfter.wickets + '.'
+  } else if (ball.freeHit) text = 'Free hit. ' + text
+  else if (ball.totalRuns === 0 && ball.seq % 2 === 0) text = 'From ' + bowler + ', ' + text
+  return { status: 'ready', text, source: 'ai-generated-template', model, outcome: key }
+}
+
+export function instantCommentary(db, ball) {
+  const { key, slots } = outcome(ball)
+  const template = templates.get(db)?.get(key)
+  return template && validLine(slots, template) ? render(ball, key, template) : null
+}
+
 async function templateFor(cache, delivery) {
   const { key, slots } = delivery
   const _id = 'v1/' + key
@@ -86,14 +116,8 @@ export async function processBall(db) {
     const delivery = outcome(ball)
     const template = await templateFor(db.collection('commentaryTemplates'), delivery)
     if (!template) throw new Error('Template pending')
-    let text = template.replace('PLAYER', () => playerName(ball.strikerId))
-    const bowler = playerName(ball.bowlerId)
-    if (ball.wicket) text += ' A wicket for ' + bowler + '.'
-    else if (ball.legal && ball.scoreAfter.legalBalls % 6 === 0) {
-      text += ' End of over ' + ball.over + ', ' + ball.scoreAfter.runs + '/' + ball.scoreAfter.wickets + '.'
-    } else if (ball.freeHit) text = 'Free hit. ' + text
-    else if (ball.totalRuns === 0 && ball.seq % 2 === 0) text = 'From ' + bowler + ', ' + text
-    const commentary = { status: 'ready', text, source: 'ai-generated-template', model, outcome: delivery.key }
+    forDatabase(db).set(delivery.key, template)
+    const commentary = render(ball, delivery.key, template)
     const saved = await balls.updateOne(filter, { $set: { commentary } })
     if (saved.modifiedCount) ballEvents.emit('update', {
       type: 'commentary', matchId: ball.matchId, cycle: ball.cycle, ballSeq: ball.seq, ...commentary
@@ -105,6 +129,7 @@ export async function processBall(db) {
 }
 
 export function runWorker(connection) {
+  void warmCommentary(connection.db).catch(() => console.warn('Commentary cache cold. Using background worker.'))
   if (!process.env.GEMINI_API_KEY && !process.env.KB_GEMINI) return () => {}
   let running = false
   let stopped = false

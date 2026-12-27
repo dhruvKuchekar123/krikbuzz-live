@@ -31,7 +31,14 @@ function Ball({ ball }) {
 
 function commentary(ball) {
   const line = typeof ball.commentary === 'string' ? ball.commentary : ball.commentary?.text
-  return line?.replace(ball.strikerId, playerName(ball.strikerId)) || 'Commentary pending…'
+  const name = playerName(ball.strikerId)
+  if (line) return line.replace(ball.strikerId, name)
+  if (ball.wicket) return name + ' is out (' + ball.dismissal + ').'
+  if (ball.extras.type === 'wide') return 'Wide. One extra run.'
+  if (ball.extras.type === 'noBall') return 'No-ball. One extra run' +
+    (ball.batRuns ? ' plus ' + ball.batRuns + ' off the bat.' : '.')
+  if (!ball.batRuns) return 'Dot ball to ' + name + '.'
+  return name + ' scores ' + ball.batRuns + (ball.batRuns === 1 ? ' run.' : ' runs.')
 }
 
 function Score({ m, status, retry }) {
@@ -85,7 +92,7 @@ function Score({ m, status, retry }) {
         {Array.from({length:remaining},(_,i)=><span key={'next'+i} aria-hidden="true" className="unbowled"/>)}</div>
       <b>{current.reduce((sum,b) => sum + b.totalRuns, 0)} runs</b>
     </div>
-    {!!current.length && <div className="latest-line"><strong>AI commentary</strong> {commentary(latest)}</div>}</>}
+    {!!current.length && <div className="latest-line"><strong>{latest.commentary?.source === 'ai-generated-template' ? 'AI commentary' : 'Ball update'}</strong> {commentary(latest)}</div>}</>}
     {status !== 'Live' && <p role="status">{m ? 'Last confirmed score. Recovering live updates…' : status === 'Connecting' ? 'Loading match…' : 'Score unavailable. Retrying…'}
       {status === 'Reconnecting' && <button onClick={retry}>Retry now</button>}</p>}
   </article>

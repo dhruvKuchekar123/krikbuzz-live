@@ -59,7 +59,7 @@ export function useMatch(events) {
             if (!current() || data.lastSeq !== cursor || revision !== version) return
             const stored = new Map(data.recentBalls.map(ball => [ball.seq, ball]))
             snapshot = { ...data, recentBalls: snapshot.recentBalls.map(ball => ({
-              ...ball, commentary: stored.get(ball.seq)?.commentary?.text ?? ball.commentary
+              ...ball, commentary: stored.get(ball.seq)?.commentary?.text ? stored.get(ball.seq).commentary : ball.commentary
             })) }
             publish()
           } catch { /* The next delivery retries the scorecard read. */ }
@@ -82,7 +82,7 @@ export function useMatch(events) {
           }
           if (b.type === 'commentary') {
             snapshot = { ...snapshot, recentBalls: snapshot.recentBalls.map(ball =>
-              ball.seq === b.ballSeq ? { ...ball, commentary: b.text } : ball) }
+              ball.seq === b.ballSeq ? { ...ball, commentary: { text: b.text, source: b.source, model: b.model } } : ball) }
             publish()
             return
           }

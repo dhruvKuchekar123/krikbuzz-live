@@ -1,6 +1,7 @@
 import mongoose from 'mongoose'
 import { nextFixture } from '../shared/teams.js'
 import { ballEvents } from './ball-events.js'
+import { instantCommentary } from './ai-commentary.js'
 import { persistDelivery } from './commit-delivery.js'
 import { readLeaderboard, settlementWrites, winningBucket } from './predictions.js'
 import { createMatch, startChase, scoreDelivery } from './scoring.js'
@@ -50,7 +51,7 @@ export async function tick(connection, matchId, choose, now = new Date(), cache)
     const nextBallAt = new Date(scheduled > +now ? scheduled : +now + interval)
     const identity = { matchId, cycle: state.cycle, innings: state.innings }
     const { _id, nextBallAt: oldDeadline, ...snapshot } = state
-    const frame = { ...ball, createdAt: now }
+    const frame = { ...ball, createdAt: now, commentary: instantCommentary(db, ball) }
     let writes = []
     if (over.status === 'complete' || over.status === 'void') {
       writes = settlementWrites(identity, over, state.phase !== 'live', now)

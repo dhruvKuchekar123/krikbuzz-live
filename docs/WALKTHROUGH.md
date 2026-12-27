@@ -21,7 +21,7 @@ Keep a second browser profile open to show fan chat. Use a fresh fan account.
 - A joining socket enters a buffer before the database head is read. The hub streams the exclusive interval from the last received sequence through that head, sends synced, then flushes newer buffered balls. The browser ignores duplicates and reconnects on a gap. Chat and commentary never move the ball cursor.
 - A unique index enforces one prediction per fan, cycle, innings and over. The first delivery locks the over, including a wide. An unfinished over is void. Rankings reset each cycle.
 - Exact supported questions go straight to the stored figures. For conversational requests such as "Can you tell me the top scorer?", Gemini checks the allowed intent. Server code computes every statistic. Unsupported questions receive a refusal. Moderation blocks before persistence. When the provider is unavailable the service can return 503 for model-dependent requests.
-- The commentary worker validates a Gemini phrase against allowed fragments for a specific delivery outcome, caches it and substitutes the stored striker. Each ball gets a stored line. Repeated outcomes can reuse the same wording. Unfinished lines remain pending for retry.
+- The commentary worker validates Gemini phrases against allowed fragments for each delivery outcome. At startup it loads saved templates into memory. On a cache hit, the simulator fills in the current player's name and stores and broadcasts the line with the ball. It never waits for Gemini. On a miss, the UI shows a factual "Ball update" while the worker generates or retrieves the template and sends "AI commentary" for that sequence. Failed attempts stay queued. Repeated outcomes can reuse wording.
 
 ## Checks on 27 December 2026
 

@@ -11,7 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import express from 'express'
 import mongoose from 'mongoose'
 import { registerAI, startAI } from './ai.js'
-import { outcome, processBall } from './ai-commentary.js'
+import { outcome, processBall, instantCommentary, warmCommentary } from './ai-commentary.js'
 import { answerQuestion } from './ai-ask.js'
 import { reserveAttempt } from './chat.js'
 import { createMatch, scoreDelivery } from './scoring.js'
@@ -56,6 +56,20 @@ const deliveries = [{ type: 'wide' }, ...['lbw', 'caught', 'bowled'].map(dismiss
 test('every scoring outcome has its own bounded commentary grammar', () => {
   const keys = deliveries.map(delivery => outcome(scoreDelivery(state, delivery).ball).key)
   assert.equal(new Set(keys).size, 16)
+})
+
+test('a warm cache renders only validated templates synchronously for the current ball', async () => {
+  const { ball } = scoreDelivery(state, { type: 'shot', runs: 6 })
+  const db = { collection: () => ({ find: () => ({ toArray: async () => [
+    { _id: 'v1/shot-6', text: 'PLAYER adds six runs!' },
+    { _id: 'v1/shot-0', text: 'PLAYER hit a six!' }
+  ] }) }) }
+  assert.equal(instantCommentary(db, ball), null)
+  await warmCommentary(db)
+  assert.equal(instantCommentary(db, ball).text, 'Arjun Mehta adds six runs!')
+  assert.equal(instantCommentary(db, { ...ball, strikerId: 'AUS-03' }).text, 'Liam Foster adds six runs!')
+  assert.equal(instantCommentary(db, scoreDelivery(state, {type:'shot',runs:0}).ball), null)
+  assert.equal(instantCommentary({}, ball), null)
 })
 
 const windowsMongo = join(process.env.ProgramFiles || '', 'MongoDB/Server/8.0/bin/mongod.exe')
@@ -228,6 +242,7 @@ test('chat, Ask and commentary with isolated MongoDB and a simulated provider', 
     const first = (await balls.findOne()).commentary
     assert.equal(first.text, 'Arjun Mehta adds six runs!')
     assert.equal(first.source, 'ai-generated-template')
+    assert.deepEqual(instantCommentary(isolated, ball), first)
     const previousCalls = calls
     await balls.insertOne({ ...ball, seq: 2, strikerId: 'AUS-03',
       commentary: { status: 'pending', owner: 'stale', nextAttemptAt: new Date(0) } })
