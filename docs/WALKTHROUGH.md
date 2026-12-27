@@ -65,8 +65,11 @@ After a completed innings, look above the delivery feed in Live or open Analysis
 The browser currently refreshes player figures from the snapshot endpoint on each live ball.
 At 100,000 fans and one ball every 2.5 seconds that can average 40,000 snapshot requests per second in bursts.
 First send player deltas over the existing socket and cache snapshots for initial joins.
-The current hub is process-local. For multiple instances, use one simulator writer, distribute committed
-events through Redis, and recover gaps from durable MongoDB history. Bound slow-client queues and load-test replay separately.
+The Docker deployment runs a single simulator and two independent WebSocket processes.
+The HTTP process transfers upgraded sockets round-robin. Redis Pub/Sub distributes committed balls
+and updates to both hubs. Disconnects trigger ordered replay from MongoDB using the last sequence.
+Both hubs share one host, so a host failure affects both. For multiple hosts, move Redis to a private
+shared service and route upgrades across hosts. Keep one simulator writer and load-test replay separately.
 
 ## Before judging
 

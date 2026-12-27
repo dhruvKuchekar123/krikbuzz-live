@@ -1,0 +1,34 @@
+name: Redis integration
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  redis-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - name: Get MongoDB for a disposable replica set
+        working-directory: ${{ runner.temp }}
+        run: |
+          file=mongodb-linux-x86_64-ubuntu2404-8.0.12.tgz
+          curl -fsSLO "https://fastdl.mongodb.org/linux/$file"
+          curl -fsSLO "https://fastdl.mongodb.org/linux/$file.sha256"
+          sha256sum -c "$file.sha256"
+          tar -xzf "$file" --strip-components=2 "${file%.tgz}/bin/mongod"
+      - name: Verify cross-instance delivery and replay
+        env:
+          TEST_REDIS_URL: redis://127.0.0.1:6379
+          MONGOD_PATH: ${{ runner.temp }}/mongod
+        run: node tools/check-release.js

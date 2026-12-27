@@ -15,7 +15,7 @@ const atlas = {
   }
 }
 
-export function attachSockets(server, store = atlas, events = ballEvents) {
+export function attachSockets(server, store = atlas, events = ballEvents, instance = 'single') {
   const hub = new WebSocketServer({ noServer: true, maxPayload: 1024 })
   const rooms = new Map()
   server.on('upgrade', (req, stream, buffer) => {
@@ -89,7 +89,7 @@ export function attachSockets(server, store = atlas, events = ballEvents) {
       room.delete(peer)
       if (!room.size) rooms.delete(id)
     })
-    socket.send(JSON.stringify({ type: 'connected', matchId: id }))
+    socket.send(JSON.stringify({ type: 'connected', matchId: id, instance }))
     try {
       const head = await store.head(id)
       if (socket.readyState !== WebSocket.OPEN) return

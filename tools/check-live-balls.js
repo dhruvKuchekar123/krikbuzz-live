@@ -63,6 +63,7 @@ function join(since) {
   peers.push(peer)
   ws.on('message', raw => {
     const row = JSON.parse(raw)
+    if (row.type === 'connected') peer.instance = row.instance
     if (row.type === 'synced') { peer.synced = true; peer.head = row.lastSeq }
     if (row.type === 'ball') peer.rows.push({ row, received: Date.now(), live: peer.synced })
   })
@@ -101,6 +102,9 @@ async function verify() {
     if (fans.length % 10 === 0) console.log('Public fans synced', fans.length)
   }
   assert.ok(fans.every(fan => fan.ws.readyState === WebSocket.OPEN), 'A fan disconnected during warmup')
+  const hubs = new Set(fans.map(f=>f.instance))
+  console.log('Fan distribution',Array.from(hubs,id=>[id,fans.filter(f=>f.instance===id).length]))
+  if (remote) assert.equal(hubs.size,2,'Expected two live WebSocket instances')
   const before = await clockBounds()
   console.log('All 50 sockets synced at starting snapshot', snapshot.lastSeq)
   const extra = await joinFan((await readJson('/api/matches/demo')).body.lastSeq)
@@ -114,7 +118,13 @@ async function verify() {
     assert.ok(Date.now() < replayDeadline, 'Simulator did not advance during reconnect test')
     await wait(500)
   }
-  const returning = await joinFan(last)
+  let returning = await joinFan(last)
+  for (let i=0;remote && i<3 && returning.instance===extra.instance;i++) {
+    returning.ws.close()
+    returning = await joinFan(last)
+  }
+  console.log('Reconnect instances',extra.instance,returning.instance)
+  if (remote) assert.notEqual(returning.instance,extra.instance)
   await until(() => returning.rows.at(-1)?.row.seq > returning.head)
   const { status, body: history } = await readJson('/api/matches/demo/balls?since=' + last)
   assert.equal(status, 200, 'Replay API did not return the saved balls')

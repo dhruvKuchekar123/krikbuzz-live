@@ -117,3 +117,17 @@ sequence 1 through 9, a restart after 5 and a maximum active interval of 2,510 m
 
 See the [AI capacity tests](docs/AI-CAPACITY.md), [deployment notes](docs/HOSTING.md),
 [roadmap](docs/ROADMAP.md) and [API contract](docs/API.md).
+
+## Testing the two WebSocket instances
+
+The production Dockerfile starts a loopback-only Redis server with persistence disabled and two WebSocket workers.
+One API process owns the simulator and the MongoDB write path. Workers subscribe before accepting connections.
+Only the socket handoff uses process IPC. All live match frames use Redis Pub/Sub. On Redis disconnect,
+affected clients reconnect and recover committed balls from MongoDB.
+
+For local development, set REDIS_URL to an isolated Redis endpoint to enable the same two-worker path.
+Without REDIS_URL the local server uses a single in-process hub. Never share the test channel with production.
+To exercise the two workers, set TEST_REDIS_URL to a dedicated local Redis, set MONGOD_PATH to MongoDB 8,
+and run `node tools/check-release.js`. The check uses a disposable MongoDB replica set and tests 50 fans,
+100 balls, cross-worker reconnect and chat delivery. Run `node tools/check-live-balls.js --public`
+to measure the deployed website with clock uncertainty included.

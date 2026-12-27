@@ -128,3 +128,9 @@ Proposed validation limits: trimmed name 1 to 60 characters, valid normalized em
 ## Completed innings
 
 `GET /api/matches/:id/summaries` returns `{ "summaries": [...] }` for completed innings in the current and previous demo cycles, newest first. Each entry includes cycle, innings, battingTeam, lastSeq, summary, exactly three highlights and source (scorecard or Gemini model ID). WebSocket updates use `{ "type": "summary", "matchId": "demo", "recap": {...} }`. Replace the matching lastSeq on edits. These messages do not advance the ball cursor.
+
+## Redis fan-out
+
+The opening WebSocket message includes an additive `instance` field. The Docker deployment reports
+`"1"` or `"2"` for the process owning that socket. Local development without Redis reports `"single"`.
+Always resume with the last received ball sequence. The next socket may land on a different instance.

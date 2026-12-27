@@ -130,6 +130,10 @@ try {
   assert.deepEqual(balls.map(ball => ball.seq), [9, 10, 11, 12])
   console.log('PASS auth, roles, transactional simulator, exclusive replay, prediction lock and scoring')
   await request('/matches/demo/chat')
+  if (process.env.TEST_REDIS_URL) {
+    const { checkRedis } = await import('./check-redis.js')
+    await checkRedis(app, uri, 12, deliver)
+  }
   if (process.argv.includes('--live-ai')) {
     const chat = await request('/matches/demo/chat', { text: 'That was a good over.' }, 201)
     assert.ok(chat.message)
