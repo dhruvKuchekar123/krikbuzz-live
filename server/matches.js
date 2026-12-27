@@ -50,6 +50,21 @@ router.get('/:id', async (req, res) => {
   })
 })
 
+router.get('/:id/analysis', async (req, res) => {
+  const state = res.locals.match
+  const { matchId, cycle, lastSeq } = state
+  if (!lastSeq) return res.json({ cycle, lastSeq, balls: [] })
+  // Bound the indexed replay to this fixture, even after thousands of loops.
+  const opening = await mongoose.connection.db.collection('overs').findOne({
+    matchId, cycle, innings: 1, over: 1
+  })
+  if (!opening?.firstSeq) return unavailable(res)
+  const balls = await history(state, opening.firstSeq - 1).sort({ seq: 1 })
+    .project({ _id: 0, commentary: 0, createdAt: 0 }).toArray()
+  if (balls.length !== lastSeq - opening.firstSeq + 1) return unavailable(res)
+  res.json({ cycle, lastSeq, balls })
+})
+
 export function parseSince(raw = '0') {
   if (typeof raw !== 'string' || !/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw))) return null
   return Number(raw)

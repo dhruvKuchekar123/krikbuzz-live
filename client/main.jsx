@@ -1,12 +1,13 @@
 import React, { useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Login, useAccount } from './Account'
+import { Analysis } from './Analysis.jsx'
 import { Predict, Rank, Chat, Ask } from './Features'
 import { useMatch } from './useMatch'
 import { teams, playerName } from '../shared/teams.js'
 import './style.css'
 
-const tabs = ['Live','Scorecard','Chat','Rank','Ask']
+const tabs = ['Live','Scorecard','Analysis','Chat','Rank','Ask']
 
 function Ball({ ball }) {
   let mark = String(ball.batRuns)
@@ -94,6 +95,8 @@ function App() {
   const [events] = useState(() => new EventTarget())
   const { match, status, retry } = useMatch(events)
   const account = useAccount()
+  const logout = useRef(null)
+  const prediction = useRef(null)
   const [tab, setTab] = useState('Live')
   const [selection, select] = useState(null)
   const [draftKey, resetDrafts] = useState(0)
@@ -101,7 +104,7 @@ function App() {
   return <main><a className="skip" href="#panels">Skip to match panels</a>
     <header><strong>Krikbuzz <i>Live</i></strong><div>{account.user?.name} {account.token ?
       <><button onClick={() => account.setOpen(true)}>Recovery code</button>{' '}
-      <button onClick={() => {account.logout(); resetDrafts(n => n+1); select(null)}}>Log out</button></> :
+      <button onClick={() => logout.current.showModal()}>Log out</button></> :
       <button className="primary" onClick={() => account.setOpen(true)}>Log in</button>}</div></header>
     {account.checking && <p role="status">{account.notice || 'Checking session…'} {account.notice && <button onClick={account.retry}>Retry</button>}</p>}
     <Score m={match} status={status} retry={retry}/>
@@ -110,14 +113,32 @@ function App() {
     <div id="panels" tabIndex={-1} className={'panels view-' + tab.toLowerCase()}>
       {match ? <React.Fragment key={match.cycle}>
         <div className="live"><Feed balls={match.recentBalls.filter(b => b.cycle === match.cycle)}/></div>
-        <div className="predict"><Predict key={privateKey} {...{match,status,account,events,selection,select}}/></div>
+        <div className="predict" ref={prediction} tabIndex={-1}><Predict key={privateKey} {...{match,status,account,events,selection,select}}/></div>
         <div className="scorecard"><Scorecard m={match}/></div>
-        <div className="rank"><Rank cycle={match.cycle} {...{account,events}}/></div>
+        {tab === 'Analysis' && <div className="analysis"><Analysis match={match} status={status}/></div>}
+        <div className="rank"><Rank cycle={match.cycle} {...{account,events}} predict={() => {
+          setTab('Live')
+          requestAnimationFrame(() => {
+            prediction.current?.focus({preventScroll:true})
+            prediction.current?.scrollIntoView({block:'start'})
+          })
+        }}/></div>
         <div className="chat"><Chat key={draftKey} cycle={match.cycle} {...{account,events}}/></div>
         <div className="ask"><Ask key={draftKey} account={account} match={match}/></div>
       </React.Fragment> : <p>{status === 'Reconnecting' ? 'Waiting for match data.' : 'Loading match panels…'}</p>}
     </div>
     {account.loginOpen && <Login account={account}/>}
+    {account.token && <dialog ref={logout} aria-labelledby="logout-title">
+      <h2 id="logout-title">Log out of Krikbuzz?</h2>
+      <p>Your saved picks and points will stay on your account. Unsent drafts will be cleared.</p>
+      <div className="choices"><button onClick={() => logout.current.close()}>Cancel</button>
+        <button className="confirm-out" onClick={() => {
+          logout.current.close()
+          account.logout()
+          resetDrafts(n => n+1)
+          select(null)
+        }}>Log out</button></div>
+    </dialog>}
   </main>
 }
 createRoot(document.getElementById('root')).render(<App />)

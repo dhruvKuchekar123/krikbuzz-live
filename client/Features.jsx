@@ -21,7 +21,7 @@ function useRows(kind, events, cycle, account) {
     function frame({ detail }) {
       const frameCycle = detail.cycle ?? detail.message?.cycle
       if (frameCycle != null && frameCycle !== cycle) return
-      if (kind === 'predictions') { load(); return }
+      if (kind === 'predictions' || kind === 'allTime') { load(); return }
       const apply = rows => kind === 'chat' ? addMessage(rows, detail.message) : detail.leaderboard
       updates?.push(apply)
       setRows(apply)
@@ -33,10 +33,10 @@ function useRows(kind, events, cycle, account) {
       setLoading(true)
       setError('')
       try {
-        const path = kind === 'predictions' ? 'predictions/me' : kind
+        const path = { predictions:'predictions/me', allTime:'leaderboard?scope=all' }[kind] ?? kind
         const data = await request(matchPath + '/' + path, { token, signal: active.signal })
         if (active.signal.aborted) return
-        const list = data[kind === 'chat' ? 'messages' : kind]
+        const list = data[{ chat:'messages', allTime:'leaderboard' }[kind] ?? kind]
         if (!Array.isArray(list)) throw Error('Unexpected response from the match service.')
         setRows(updates.reduce((rows, apply) => apply(rows), list.filter(item => (item.cycle ?? data.cycle ?? cycle) === cycle)))
       } catch (err) {
@@ -45,7 +45,7 @@ function useRows(kind, events, cycle, account) {
         setError(err.message)
       } finally { if (!active.signal.aborted) { updates = null; setLoading(false) } }
     }
-    const channel = kind === 'predictions' ? 'leaderboard' : kind
+    const channel = kind === 'chat' ? 'chat' : 'leaderboard'
     events.addEventListener(channel, frame)
     events.addEventListener('refresh', load)
     load()
@@ -114,11 +114,22 @@ export function Predict({ match, status, account, events, selection, select }) {
   </section>
 }
 
-export function Rank({ account, events, cycle }) {
-  const list = useRows('leaderboard', events, cycle, account)
-  return <section><h2>Leaderboard</h2><p>Cycle {cycle}</p><ReadState list={list} empty="No ranked picks yet."/>
-    {!!list.rows.length && <table><caption className="sr-only">Cycle rankings</caption><thead><tr>{['Rank','Fan','Points','Correct'].map(s => <th key={s}>{s}</th>)}</tr></thead>
-    <tbody>{list.rows.map(r => <tr key={r.userId}><td>{r.rank}</td><th scope="row">{r.name}</th><td>{r.points}</td><td>{r.correctPicks}</td></tr>)}</tbody></table>}</section>
+export function Rank({ account, events, cycle, predict }) {
+  const current = useRows('leaderboard', events, cycle, account)
+  const history = useRows('allTime', events, cycle, account)
+  const [scope, setScope] = useState(null)
+  const all = scope ?? (!current.loading && !current.error && !current.rows.length && history.rows.length > 0)
+  const list = all ? history : current
+  const mine = list.rows.find(row => row.userId === account.user?.id)
+  return <section><h2>Leaderboard</h2>
+    <div className="choices"><button aria-pressed={!all} onClick={() => setScope(false)}>This match</button>
+      <button aria-pressed={all} onClick={() => setScope(true)}>All time</button></div>
+    <p className="hint">{all ? 'Total points across all demo matches.' : 'Match ' + cycle + ' · Points update after each completed over.'}</p>
+    {mine && <p className="my-rank">Your rank #{mine.rank} · {mine.points} pts</p>}
+    <ReadState list={list} empty="No scored picks yet. Predict an over to join the rankings."/>
+    {!!list.rows.length && <table><caption className="sr-only">{all ? 'All-time' : 'Current match'} rankings</caption><thead><tr>{['Rank','Fan','Points','Correct'].map(s => <th key={s}>{s}</th>)}</tr></thead>
+    <tbody>{list.rows.map(r => <tr key={r.userId} className={r === mine ? 'my-rank' : ''}><td>#{r.rank}</td><th scope="row">{r.name}</th><td>{r.points}</td><td>{r.correctPicks}</td></tr>)}</tbody></table>}
+    <button className="primary" onClick={predict}>Make a prediction</button></section>
 }
 
 export function Chat({ account, events, cycle }) {

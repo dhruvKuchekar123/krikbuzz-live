@@ -7,6 +7,7 @@ import mongoose from 'mongoose'
 import { ballEvents } from './ball-events.js'
 import { createMatch, predictionWindow, scoreDelivery } from './scoring.js'
 import { pickPoints, registerPredictions, settleOver, winningBucket } from './predictions.js'
+import { matchRoutes } from './matches.js'
 import { prepareSimulation, tick } from './simulator.js'
 
 const wide = { type: 'wide' }
@@ -116,6 +117,7 @@ test('HTTP picks, duplicate race, locking, settlement, voids and cycle isolation
     next()
   }, express.json())
   app.use('/api', router)
+  app.use('/api/matches', matchRoutes)
   const server = app.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => new Promise(resolve => server.close(resolve)))
@@ -157,8 +159,15 @@ test('HTTP picks, duplicate race, locking, settlement, voids and cycle isolation
   assert.equal((await pick('a', { innings: 2 })).status, 201)
   await deliver({ type: 'shot', runs: 4 })
   assert.deepEqual(await board(), ranked)
+  const chase = await (await request('demo/analysis')).json()
+  assert.equal(chase.balls.length, 12)
+  assert.equal(chase.balls.at(-1).innings, 2)
   await deliver(wide)
   assert.deepEqual(await board(), { cycle: 2, leaderboard: [] })
+  const total = await (await request('demo/leaderboard?scope=all')).json()
+  assert.deepEqual(total.leaderboard, ranked.leaderboard)
+  const next = await (await request('demo/analysis')).json()
+  assert.deepEqual(next.balls.map(b => b.seq), [13])
   assert.deepEqual((await (await request('demo/predictions/me', 'a')).json()).predictions, [])
   assert.equal((await pick('a', { cycle: 2, over: 2 })).status, 201)
 })

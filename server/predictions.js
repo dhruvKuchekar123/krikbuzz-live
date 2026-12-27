@@ -74,7 +74,7 @@ export async function settleOver(db, identity, over, ended, settledAt, session) 
 
 export async function readLeaderboard(db, matchId, cycle) {
   const rows = await db.collection('predictions').aggregate([
-    { $match: { matchId, cycle, status: 'scored' } },
+    { $match: { matchId, ...(cycle === null ? {} : { cycle }), status: 'scored' } },
     { $group: { _id: '$userId', name: { $first: '$name' }, points: { $sum: '$points' },
       correctPicks: { $sum: { $cond: [{ $eq: ['$points', 10] }, 1, 0] } } } },
     { $sort: { points: -1, correctPicks: -1, _id: 1 } }
@@ -112,6 +112,9 @@ export function registerPredictions(router, signedIn, parse) {
   router.get(base + '/leaderboard', route(async (req, res, { db }) => {
     const matchId = req.params.id
     const { cycle } = await matchState(db, matchId)
+    if (req.query.scope === 'all') {
+      return res.json({ scope: 'all', leaderboard: await readLeaderboard(db, matchId, null) })
+    }
     res.json({ cycle, leaderboard: await readLeaderboard(db, matchId, cycle) })
   }))
 }
