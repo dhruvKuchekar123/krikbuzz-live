@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { matchPath, request } from './api'
+import { playerName } from '../shared/teams.js'
 
 const id = item => item.id ?? item._id
 function addMessage(rows, message) {
@@ -137,7 +138,7 @@ export function Chat({ account, events, cycle }) {
     <button className="primary" disabled={!text.trim() || write.busy}>{!account.token ? 'Log in to post' : write.busy ? 'Posting…' : 'Post message'}</button></form><p role="status">{write.feedback}</p></section>
 }
 
-export function Ask({ account }) {
+export function Ask({ account, match }) {
   const [question, setQuestion] = useState('')
   const [answer, setAnswer] = useState(null)
   const write = useWrite(account)
@@ -146,7 +147,10 @@ export function Ask({ account }) {
     const data = await request(matchPath + '/ask', { token:account.token, body:{ question:question.trim() }, signal })
     if (!signal.aborted) setAnswer({ question, text:data.answer })
   }
-  return <section><h2>Ask about the match</h2><div className="suggestions">{['Who is the top scorer?', 'How many runs are needed?'].map(q =>
+  const suggestions = ['Who is the top scorer?', 'Who took the most wickets?',
+    'How many runs did ' + playerName(match.strikerId) + ' score?']
+  if (match.innings === 2 && match.phase === 'live') suggestions.push('How many runs are needed?')
+  return <section><h2>Ask about the match</h2><div className="suggestions">{suggestions.map(q =>
     <button key={q} disabled={write.busy} onClick={() => setQuestion(q)}>{q}</button>)}</div>
     <form onSubmit={e => { e.preventDefault(); write.send(submit) }}><label>Your question<textarea required maxLength={500} value={question} disabled={write.busy} onChange={e => setQuestion(e.target.value)}/></label>
     <button className="primary" disabled={!question.trim() || write.busy}>{!account.token ? 'Log in to ask' : write.busy ? 'Asking…' : 'Ask question'}</button></form>

@@ -1,8 +1,80 @@
 import { classify } from './ai-provider.js'
 import { chaseInfo, scorecard } from './scoring.js'
-import { playerName } from '../shared/teams.js'
+import { playerName, teams } from '../shared/teams.js'
 
 const refusal = 'I can only answer questions from the stored match data.'
+const wicketLeader = [
+  /^(?:who|which bowler|which player) (?:took|has taken|has|got|has got) (?:the )?(?:most|highest|maximum) (?:number of )?wickets$/,
+  /^(?:who is |who's )?(?:the )?(?:leading|highest|top) wicket[ -]?taker$/,
+  /^most wickets$/
+]
+const wicketLeaderHindi = [
+  /^sabse (?:zyada|jyada|zada|jyaada|jada) wickets? (?:kisne|kis ne|kis bowler ne) (?:liye|li|lie|le liye|liya)(?: hai| hain)?$/,
+  /^(?:kisne|kis bowler ne) sabse (?:zyada|jyada|zada|jada) wickets? (?:liye|li|lie)(?: hai| hain)?$/,
+  /^most wickets kisne liye$/
+]
+const runQuestions = [
+  /^how many runs (?:did|has|does) ([a-z]+(?: [a-z]+)?) (?:score|scored|make|made|have|get|got)$/,
+  /^(?:what is |what's )?([a-z]+(?: [a-z]+)?)'s (?:score|runs|run tally)$/,
+  /^(?:how many )?runs (?:by|for|scored by) ([a-z]+(?: [a-z]+)?)$/,
+  /^([a-z]+(?: [a-z]+)?) (?:runs|score)$/
+]
+const runQuestionsHindi = [
+  /^([a-z]+(?: [a-z]+)?) ne (?:ab tak )?kitne runs? (?:banaye|banaaye|banayein|banay|banaya|kiye|mare|maare|score kiye)(?: hai| hain| the)?$/,
+  /^([a-z]+(?: [a-z]+)?) ke kitne runs?(?: hai| hain| hue)?$/,
+  /^([a-z]+(?: [a-z]+)?) ka score (?:kya|kitna) hai$/
+]
+
+function playerQuery(text) {
+  for (const pattern of runQuestions) {
+    const match = pattern.exec(text)
+    if (match) return { name: match[1], hindi: false }
+  }
+  for (const pattern of runQuestionsHindi) {
+    const match = pattern.exec(text)
+    if (match) return { name: match[1], hindi: true }
+  }
+}
+
+function playerRuns(cards, query) {
+  const { name, hindi } = query
+  const matches = []
+  for (const team of [cards[0].battingTeam, cards[0].bowlingTeam]) {
+    const squad = teams[team]?.players ?? []
+    squad.forEach((fullName, index) => {
+      const lower = fullName.toLowerCase()
+      if (lower === name || lower.split(' ').includes(name)) {
+        matches.push({ fullName, id: team + '-' + String(index + 1).padStart(2, '0') })
+      }
+    })
+  }
+  if (!matches.length) return hindi ? 'Is match mein is naam ka player nahi mila.' : 'No player with that name is in this match.'
+  if (matches.length > 1) {
+    const names = matches.map(m => m.fullName).join(hindi ? ' ya ' : ' or ')
+    return (hindi ? 'Kis player ki baat kar rahe ho, ' : 'Which player do you mean, ') + names + '?'
+  }
+  const { fullName, id } = matches[0]
+  const stats = cards.find(card => card.batting[id])?.batting[id]
+  if (!stats) return fullName + (hindi ? ' ka batting score abhi record nahi hua.' : ' has no batting figures recorded in this match.')
+  if (hindi) return fullName + ' ne ' + stats.balls + (stats.balls === 1 ? ' ball mein ' : ' balls mein ') +
+    stats.runs + (stats.runs === 1 ? ' run banaya.' : ' runs banaye.')
+  return fullName + ' scored ' + stats.runs + (stats.runs === 1 ? ' run' : ' runs') +
+    ' off ' + stats.balls + (stats.balls === 1 ? ' ball.' : ' balls.')
+}
+
+function mostWickets(cards, hindi) {
+  const bowlers = cards.flatMap(card => Object.entries(card.bowling))
+  const best = Math.max(0, ...bowlers.map(([, stats]) => stats.wickets))
+  if (!best) return hindi ? 'Abhi tak kisi bowler ne wicket nahi liya.' : 'No bowler has taken a wicket yet.'
+  const names = bowlers.filter(([, stats]) => stats.wickets === best).map(([id]) => playerName(id)).sort()
+  const count = best + (best === 1 ? ' wicket' : ' wickets')
+  if (names.length > 1) {
+    return hindi ? names.join(' aur ') + ' top par hain. Sabne ' + count + (best === 1 ? ' liya.' : ' liye.')
+      : names.join(' and ') + ' are tied for the lead with ' + count + ' each.'
+  }
+  return hindi ? names[0] + ' ne sabse zyada ' + count + (best === 1 ? ' liya.' : ' liye.')
+    : names[0] + ' leads with ' + count + '.'
+}
 // Match the whole question so a name, time qualifier or instruction cannot
 // silently change an overall statistic into an answer to a different question.
 const questions = {
@@ -20,8 +92,7 @@ const questions = {
   LAST_OVER: /^(?:last (?:completed )?over(?: runs)?|how many runs (?:were scored )?in the last (?:completed )?over|what happened (?:in the )?last over)$/
 }
 
-async function resolveIntent(question) {
-  const normalized = question.trim().toLowerCase().replace(/[’]/g, "'").replace(/[?.!]+$/, '').trim().replace(/\s+/g, ' ')
+async function resolveIntent(question, normalized) {
   // An exact supported question already has one unambiguous meaning.
   const exact = Object.keys(questions).find(key => questions[key].test(normalized))
   if (exact) return exact
@@ -38,7 +109,14 @@ async function resolveIntent(question) {
 }
 
 export async function answerQuestion(db, state, question) {
-  const intent = await resolveIntent(question)
+  const normalized = question.trim().toLowerCase().replace(/[’]/g, "'").replace(/[?.!]+$/, '').trim().replace(/\s+/g, ' ')
+  const text = normalized.replace(/^(?:please |can you |could you )?(?:tell me |show me |give me )?/, '')
+    .replace(/^(?:is match mein |is match me |ab tak )/, '')
+    .replace(/ (?:so far|in this match|in the match|ab tak|please)$/, '')
+  const hindi = wicketLeaderHindi.some(pattern => pattern.test(text))
+  const leader = hindi || wicketLeader.some(pattern => pattern.test(text))
+  const query = Object.values(questions).some(pattern => pattern.test(text)) ? null : playerQuery(text)
+  const intent = leader ? 'MOST_WICKETS' : query ? 'PLAYER_RUNS' : await resolveIntent(question, normalized)
   if (!intent) return refusal
   const { runs, wickets, overs, runRate } = scorecard(state)
   switch (intent) {
@@ -65,13 +143,15 @@ export async function answerQuestion(db, state, question) {
   }
   // The first innings is immutable once the chase starts. Pair it with the
   // captured current snapshot even if the simulator advances during inference.
-  const cards = [state.batting]
+  const cards = [state]
   if (state.innings === 2) {
     const first = await db.collection('innings').findOne({ matchId: state.matchId, cycle: state.cycle, innings: 1 })
     if (!first) throw new Error('Missing first innings')
-    cards.push(first.batting)
+    cards.push(first)
   }
-  const batters = cards.flatMap(card => Object.entries(card))
+  if (intent === 'PLAYER_RUNS') return playerRuns(cards, query)
+  if (intent === 'MOST_WICKETS') return mostWickets(cards, hindi)
+  const batters = cards.flatMap(card => Object.entries(card.batting))
   if (intent === 'TOP_SCORER') {
     if (!batters.length) return 'No batter has faced a delivery yet.'
     const max = Math.max(...batters.map(([, stats]) => stats.runs))

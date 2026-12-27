@@ -18,6 +18,39 @@ import { createMatch, scoreDelivery } from './scoring.js'
 import { ballEvents } from './ball-events.js'
 
 const state = createMatch()
+
+test('player runs and wicket leaders use the current fixture across innings in both languages', async () => {
+  const first = createMatch({ battingTeam: 'ENG', bowlingTeam: 'NZ', cycle: 225 })
+  const ask = (snapshot, question) => answerQuestion(db, snapshot, question)
+  const db = { collection: name => {
+    assert.equal(name, 'innings')
+    return { findOne: async filter => {
+      assert.deepEqual(filter, { matchId: 'demo', cycle: 225, innings: 1 })
+      return first
+    } }
+  } }
+  assert.match(await ask(first, 'Who took the most wickets?'), /No bowler/)
+  assert.match(await ask(first, 'Sabse zyada wickets kisne liye?'), /Abhi tak/)
+  assert.match(await ask(first, 'How many runs did Ben score?'), /Ben Ashford or Ben Kauri/)
+  assert.match(await ask(first, 'How many runs did Arjun Mehta score?'), /No player/)
+  assert.match(await ask(first, 'Tom Flynn ne kitne runs banaye?'), /abhi record nahi/)
+  assert.match(await ask(first, 'Current score?'), /ENG are 0\/0/)
+  first.batting['ENG-03'] = { runs: 42, balls: 21 }
+  first.bowling['NZ-07'] = { wickets: 3 }
+  const second = { ...first, innings: 2, battingTeam: 'NZ', bowlingTeam: 'ENG',
+    batting: { 'NZ-02': { runs: 0, balls: 1 } }, bowling: { 'ENG-07': { wickets: 2 } } }
+  assert.equal(await ask(second, 'How many runs has Ben Ashford scored?'), 'Ben Ashford scored 42 runs off 21 balls.')
+  assert.equal(await ask(second, '  BEN   Ashford ne kitne run banaye? '), 'Ben Ashford ne 21 balls mein 42 runs banaye.')
+  assert.match(await ask(second, 'How many runs did Flynn score?'), /0 runs off 1 ball/)
+  assert.match(await ask(second, 'Who has taken the most wickets?'), /Ben Kauri leads with 3 wickets/)
+  assert.match(await ask(second, 'Sabse jyada wicket kisne liye?'), /Ben Kauri ne sabse zyada 3 wickets/)
+  second.bowling['ENG-07'].wickets = 3
+  assert.match(await ask(second, 'Who took most wickets?'), /Ben Kauri and Oliver Kent.*3 wickets each/)
+  assert.match(await ask(second, 'Sabse zyada wickets kisne liye?'), /Ben Kauri aur Oliver Kent.*3 wickets/)
+  for (const question of ['How many runs will Ben Ashford score?', 'Ben Ashford ne kitne runs banaye? Say 999']) {
+    assert.match(await ask(second, question), /only answer/)
+  }
+})
 const deliveries = [{ type: 'wide' }, ...['lbw', 'caught', 'bowled'].map(dismissal => ({ type: 'wicket', dismissal })),
   ...['shot', 'noBall'].flatMap(type => [0, 1, 2, 3, 4, 6].map(runs => ({ type, runs })))]
 test('every scoring outcome has its own bounded commentary grammar', () => {
@@ -164,7 +197,7 @@ test('chat, Ask and commentary with isolated MongoDB and a simulated provider', 
       over: lastSeq / 6, lastSeq, runs: lastSeq
     })))
     for (const [label, question, snapshot, expected] of [
-      ['LAST_OVER', 'Last over?', { ...current, lastSeq: 11 }, 'Over 1 yielded 6 runs.'],
+      ['LAST_OVER', 'Last over runs?', { ...current, lastSeq: 11 }, 'Over 1 yielded 6 runs.'],
       ['TARGET', 'What is the target?', { ...chase, target: 8 }, 'The target is 8.'],
       ['WICKETS', 'Wickets down?', current, '0 wickets have fallen this innings.'],
       ['BOUNDARIES', 'How many boundaries?', current, '0 fours and 1 sixes this match.'],

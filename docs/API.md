@@ -48,6 +48,8 @@ cannot be recovered through this flow.
 | Prediction request | {"innings":1,"over":17,"bucket":"6-10"} |
 | Chat request | {"text":"Great over!"} |
 | Ask request | {"question":"Who is the top scorer?"} |
+| Player runs | {"question":"How many runs did Ben Ashford score?"} |
+| Wicket leader | {"question":"Who took the most wickets?"} |
 | Answer based on example saved data | {"answer":"Top score is 65 runs by IND-03."} |
 | Unsupported question | {"answer":"I can only answer questions from the stored match data."} |
 | Conflict | {"error":{"code":"OVER_LOCKED","message":"This over has started."}} |

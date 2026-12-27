@@ -114,7 +114,7 @@ function App() {
         <div className="scorecard"><Scorecard m={match}/></div>
         <div className="rank"><Rank cycle={match.cycle} {...{account,events}}/></div>
         <div className="chat"><Chat key={draftKey} cycle={match.cycle} {...{account,events}}/></div>
-        <div className="ask"><Ask key={draftKey} account={account}/></div>
+        <div className="ask"><Ask key={draftKey} account={account} match={match}/></div>
       </React.Fragment> : <p>{status === 'Reconnecting' ? 'Waiting for match data.' : 'Loading match panels…'}</p>}
     </div>
     {account.loginOpen && <Login account={account}/>}
