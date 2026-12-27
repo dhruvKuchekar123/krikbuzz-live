@@ -12,7 +12,7 @@ Keep a second browser profile open to show fan chat. Use a fresh fan account.
 | 3 to 6 | Compare runs, wickets and legal balls with the scorecard. A wide adds an extra. A no-ball adds an extra and a free hit. Neither advances the over. | [Scoring](../server/scoring.js), [simulator](../server/simulator.js) |
 | 6 to 9 | Record lastSeq, disconnect for 11 seconds, reconnect and compare recovered sequences with the balls endpoint using the recorded cursor. | [Hub](../server/sockets.js), [client](../client/useMatch.js) |
 | 9 to 12 | Pick early in an over. Show the saved pick, lock and leaderboard after the predicted over. An exact pick earns 10 points, a neighboring bucket earns 3 and a distant bucket earns 0. | [Predictions](../server/predictions.js) |
-| 12 to 16 | Post a cricket comment, check the other profile and ask who the top scorer is. Ask who will win tomorrow to demonstrate refusal. Show the commentary arriving separately. | [Chat](../server/chat.js), [questions](../server/ai-ask.js), [commentary](../server/ai-commentary.js) |
+| 12 to 16 | Post a cricket comment, check the other profile and ask who the top scorer is. Ask who will win tomorrow to demonstrate refusal. Inspect the commentary in a live ball frame and explain how a missing template is handled. | [Chat](../server/chat.js), [questions](../server/ai-ask.js), [commentary](../server/ai-commentary.js) |
 | 16 to 20 | Explain the public load results, first scaling bottleneck and limits of the free deployment. | [Load test](../tools/check-live-balls.js) |
 
 ## How recovery and accuracy work
@@ -24,6 +24,16 @@ Keep a second browser profile open to show fan chat. Use a fresh fan account.
 - The commentary worker validates Gemini phrases against allowed fragments for each delivery outcome. At startup it loads saved templates into memory. On a cache hit, the simulator fills in the current player's name and stores and broadcasts the line with the ball. It never waits for Gemini. On a miss, the UI shows a factual "Ball update" while the worker generates or retrieves the template and sends "AI commentary" for that sequence. Failed attempts stay queued. Repeated outcomes can reuse wording.
 
 ## Checks on 27 December 2026
+
+### Submission check for f1e704f
+
+The [public test](https://github.com/dhruvKuchekar123/krikbuzz-live/actions/runs/52135069578) received all 5,000 deliveries across two hubs, 25 fans each. All 100 sequences from 67997 through 68096 had consistent Gemini template commentary on arrival. The strict latency test failed. Of 5,000 deliveries, 4,990 were confirmed below one second, one exceeded the limit and nine had clock uncertainty spanning the threshold. The p95 upper bound was 417 ms and the maximum upper bound was 1,534 ms. The reconnect probe replayed 67993 through 67995 in order before live sequence 67996.
+
+- The public prediction for cycle 284, innings 2, over 18 earned three points for a 6-10 pick against 16 runs. Duplicate and late picks were rejected. Chat and leaderboard updates arrived over WebSocket.
+- The score reconstruction covered 150 deliveries. The separate history check found commentary on all 101 returned balls. Three completed innings had three Gemini highlights each.
+- The production service worker served eight cached assets in an offline simulation. Notification display was mocked. Microphone recognition and device push delivery need a supported device with permission.
+
+### Earlier checks
 
 | Check | Observed result |
 |---|---|
@@ -89,7 +99,7 @@ Time before broadcast peaked at 240 ms in both runs. The precise source of the t
 
 ### Innings summaries
 
-After a completed innings, look above the delivery feed in Live or open Analysis. Use the selector to revisit the previous match. The final score, target or result, and a three-item scorecard recap appear immediately. Gemini edits the recap by choosing a lead and three distinct highlights from verified facts. The server fills in all names and numbers, rejects invalid selections and stores the edit on the completed innings. If generation fails, the card stays labelled "Scorecard recap" and the worker retries once. Each edit is shared across fans without delaying the simulator.
+After a completed innings, look below the delivery feed in Live or open Analysis. Use the selector to revisit the previous match. The final score, target or result, and a three-item scorecard recap appear immediately. Gemini edits the recap by choosing a lead and three distinct highlights from verified facts. The server fills in all names and numbers, rejects invalid selections and stores the edit on the completed innings. If generation fails, the card stays labelled "Scorecard recap" and the worker retries once. Each edit is shared across fans without delaying the simulator.
 
 - On a supported browser, sign in, open Ask and choose Ask by voice. Allow microphone access, say "Who is the top scorer?", review the transcript and submit. Read answer aloud uses browser speech synthesis. Speech recognition uses English (India) and may depend on an external browser speech service. Typed questions remain available.
 - Visit once online and wait for "Scorecard available offline". Install from the browser menu if desired. Disconnect and reload the root page. The app shows the last saved public scorecard with its sync time. Reconnect to resume updates. The service worker only caches versioned app files. Local storage holds the last public match snapshot separately from the existing session.
