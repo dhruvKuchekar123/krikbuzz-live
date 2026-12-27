@@ -28,6 +28,10 @@ try {
   await direct.db('admin').command({ replSetInitiate: { _id: 'release', members: [{ _id: 0, host }] } })
   for (let i = 0; i < 60 && !(await direct.db('admin').command({ hello: 1 })).isWritablePrimary; i++) await wait(150)
   const uri = 'mongodb://' + host + '/krikbuzz?replicaSet=release'
+  const predictions = spawn(process.execPath, ['--test', 'server/predictions.test.js'], {
+    env: { ...process.env, PREDICTIONS_TEST_URI: uri }, windowsHide: true, stdio: 'inherit'
+  })
+  assert.equal((await once(predictions, 'exit'))[0], 0, 'Prediction integration suite failed')
   const { connectDatabase } = await import('../server/database.js')
   await connectDatabase(uri)
   const { prepareSimulation, tick } = await import('../server/simulator.js')
