@@ -1,6 +1,8 @@
 import { classify } from './ai-provider.js'
 import { chaseInfo, scorecard } from './scoring.js'
 
+import { playerName } from '../shared/teams.js'
+
 const refusal = 'I can only answer questions from the stored match data.'
 // Match the whole question so a name, time qualifier or instruction cannot
 // silently change an overall statistic into an answer to a different question.
@@ -61,7 +63,7 @@ export async function answerQuestion(db, state, question) {
     if (!batters.length) return 'No batter has faced a delivery yet.'
     const max = Math.max(...batters.map(([, stats]) => stats.runs))
     const leaders = batters.filter(([, stats]) => stats.runs === max).map(([id]) => id).sort()
-    return 'Top score is ' + max + ' runs by ' + leaders.join(', ') + '.'
+    return 'Top score is ' + max + ' runs by ' + leaders.map(playerName).join(', ') + '.'
   }
   const total = field => batters.reduce((sum, [, stats]) => sum + stats[field], 0)
   if (intent === 'SIXES') return total('sixes') + ' sixes this match.'

@@ -45,7 +45,7 @@ export function useMatch(events) {
             if (!current() || data.lastSeq !== cursor || revision !== version) return
             const stored = new Map(data.recentBalls.map(ball => [ball.seq, ball]))
             snapshot = { ...data, recentBalls: snapshot.recentBalls.map(ball => ({
-              ...ball, commentary: ball.commentary || stored.get(ball.seq)?.commentary
+              ...ball, commentary: stored.get(ball.seq)?.commentary?.text ?? ball.commentary
             })) }
             publish()
           } catch { /* The next delivery retries the scorecard read. */ }

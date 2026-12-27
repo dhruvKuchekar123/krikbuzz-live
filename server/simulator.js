@@ -1,4 +1,5 @@
 import mongoose from 'mongoose'
+import { nextFixture } from '../shared/teams.js'
 import { ballEvents } from './ball-events.js'
 import { persistDelivery } from './commit-delivery.js'
 import { readLeaderboard, settleOver, winningBucket } from './predictions.js'
@@ -18,7 +19,7 @@ function randomDelivery(state) {
 export function advance(saved, choose = randomDelivery) {
   let before = saved
   if (saved.phase === 'finished') {
-    before = createMatch({ ...saved, cycle: saved.cycle + 1, battingTeam: saved.bowlingTeam, bowlingTeam: saved.battingTeam })
+    before = createMatch({ ...saved, cycle: saved.cycle + 1, ...nextFixture(saved) })
   } else if (saved.phase === 'inningsBreak') before = startChase(saved)
   return scoreDelivery(before, choose(before))
 }

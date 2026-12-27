@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { playerName } from '../shared/teams.js'
 import { ballEvents } from './ball-events.js'
 import { generate, model } from './ai-provider.js'
 
@@ -85,7 +86,13 @@ export async function processBall(db) {
     const delivery = outcome(ball)
     const template = await templateFor(db.collection('commentaryTemplates'), delivery)
     if (!template) throw new Error('Template pending')
-    const text = template.replace('PLAYER', () => ball.strikerId)
+    let text = template.replace('PLAYER', () => playerName(ball.strikerId))
+    const bowler = playerName(ball.bowlerId)
+    if (ball.wicket) text += ' A wicket for ' + bowler + '.'
+    else if (ball.legal && ball.scoreAfter.legalBalls % 6 === 0) {
+      text += ' End of over ' + ball.over + ', ' + ball.scoreAfter.runs + '/' + ball.scoreAfter.wickets + '.'
+    } else if (ball.freeHit) text = 'Free hit. ' + text
+    else if (ball.totalRuns === 0 && ball.seq % 2 === 0) text = 'From ' + bowler + ', ' + text
     const commentary = { status: 'ready', text, source: 'ai-generated-template', model, outcome: delivery.key }
     const saved = await balls.updateOne(filter, { $set: { commentary } })
     if (saved.modifiedCount) ballEvents.emit('update', {

@@ -3,23 +3,41 @@ import { createRoot } from 'react-dom/client'
 import { Login, useAccount } from './Account'
 import { Predict, Rank, Chat, Ask } from './Features'
 import { useMatch } from './useMatch'
+import { teams, playerName } from '../shared/teams.js'
 import './style.css'
 
 const tabs = ['Live','Scorecard','Chat','Rank','Ask']
 
-function outcome(b) {
-  if (b.wicket) return 'Wicket'
-  if (b.extras?.type === 'wide') return 'Wide'
-  if (b.extras?.type === 'noBall') return 'No-ball' + (b.batRuns ? ' +' + b.batRuns : '')
-  return ({0:'Dot',4:'Four',6:'Six'})[b.batRuns] ?? b.batRuns + (b.batRuns === 1 ? ' run' : ' runs')
+function Ball({ ball }) {
+  let mark = String(ball.batRuns)
+  let label = ball.batRuns + (ball.batRuns === 1 ? ' run' : ' runs')
+  if (ball.wicket) {
+    mark = 'W'
+    label = 'Wicket'
+  } else if (ball.extras.type === 'wide') {
+    mark = 'Wd'
+    label = 'Wide'
+  } else if (ball.extras.type === 'noBall') {
+    mark = ball.batRuns ? 'Nb+' + ball.batRuns : 'Nb'
+    label = 'No-ball, ' + label + ' off the bat'
+  }
+  return <span className="chip" data-result={mark} title={label}>
+    <span aria-hidden="true">{mark}</span><span className="sr-only">{label}</span>
+  </span>
+}
+
+function commentary(ball) {
+  const line = typeof ball.commentary === 'string' ? ball.commentary : ball.commentary?.text
+  return line?.replace(ball.strikerId, playerName(ball.strikerId)) || 'Commentary pending…'
 }
 
 function Score({ m, status, retry }) {
   const score = m?.score
-  const current = m?.recentBalls.filter(b => b.cycle === m.cycle && b.innings === m.innings && b.over === (m.phase === 'live' ? Math.floor(score.legalBalls / 6) + 1 : m.over.number)) ?? []
+  const latest = m?.recentBalls.at(-1)
+  const current = m?.recentBalls.filter(b => b.cycle === m.cycle && b.innings === m.innings && b.over === latest.over) ?? []
   return <article className="hero">
     <div className="heading"><p className="eyebrow">Simulated live match</p><span className="status" role="status">{status}</span></div>
-    <h1>{m ? m.battingTeam + ' vs ' + m.bowlingTeam : 'Match centre'}</h1>
+    <h1>{m ? <>{teams[m.battingTeam]?.name ?? m.battingTeam} <span className="versus">vs</span> {teams[m.bowlingTeam]?.name ?? m.bowlingTeam}</> : 'Match centre'}</h1>
     {m && <><p>Innings {m.innings} · {m.battingTeam} batting · T20</p>
     <div className="scoreline"><strong className="score">{score.runs}<small>/{score.wickets}</small></strong>
       <div><b>{score.overs}</b> overs<br/><b>{score.runRate ?? '–'}</b> run rate</div></div>
@@ -28,8 +46,18 @@ function Score({ m, status, retry }) {
       {score.legalBalls < 120 && ' · Required rate ' + (6*Math.max(0,m.target-score.runs)/(120-score.legalBalls)).toFixed(2)}</p>}
     {m.phase === 'inningsBreak' && <p>Innings break</p>}
     {m.result && <p>{m.result.winner ? m.result.winner + ' won by ' + m.result.margin + ' ' + m.result.by : 'Match tied'}</p>}
-    <div className="over"><h2>This over</h2><div className="strip">{current.length ? current.map(b => <span key={b.seq} className="chip">{outcome(b)}</span>) : 'Awaiting first delivery'}</div></div>
-    <p>Batters {m.strikerId} / {m.nonStrikerId} · Bowler {m.bowlerId}</p></>}
+    <div className="over"><h2>Over {current.length ? latest.over : m.over.number} · {current.reduce((sum,b) => sum + b.totalRuns, 0)} runs</h2>
+      <div className="strip">{current.length ? current.map(b => <Ball key={b.seq} ball={b}/>) : 'Awaiting first delivery'}</div></div>
+    <div className="players">
+      {[m.strikerId,m.nonStrikerId].map((id,index) => <div key={id}>
+        <small>{index === 0 && m.phase === 'live' ? 'On strike' : 'Batter'}</small>
+        <strong>{playerName(id)}</strong>
+        {m.batting[id]?.runs ?? 0} ({m.batting[id]?.balls ?? 0})
+      </div>)}
+      <div><small>Bowler</small><strong>{playerName(m.bowlerId)}</strong>
+        {m.bowling[m.bowlerId]?.wickets ?? 0}/{m.bowling[m.bowlerId]?.runs ?? 0}</div>
+    </div>
+    {!!current.length && <div className="latest-line"><strong>AI commentary</strong> {commentary(latest)}</div>}</>}
     {status !== 'Live' && <p role="status">{m ? 'Last confirmed score. Recovering live updates…' : status === 'Connecting' ? 'Loading match…' : 'Score unavailable. Retrying…'}
       {status === 'Reconnecting' && <button onClick={retry}>Retry now</button>}</p>}
   </article>
@@ -47,8 +75,9 @@ function Feed({ balls }) {
     }}>{[...visible].reverse().map(row => {
       const b = balls.find(ball => ball.seq === row.seq) ?? row
       return <li key={b.seq}><div className="delivery">{b.deliveryLabel}<small>Over {b.over}</small></div>
-        <div><strong>{outcome(b)}</strong> · {b.scoreAfter.runs}/{b.scoreAfter.wickets}<p>{b.strikerId} facing {b.bowlerId}</p>
-        <p>{(typeof b.commentary === 'string' ? b.commentary : b.commentary?.text) || 'Commentary pending'}</p></div></li>
+        <Ball ball={b}/>
+        <div><strong>{playerName(b.bowlerId)} to {playerName(b.strikerId)}</strong>
+        <p>{commentary(b)}</p><small>{b.scoreAfter.runs}/{b.scoreAfter.wickets} · Innings {b.innings}</small></div></li>
     })}</ol></section>
 }
 
@@ -58,7 +87,7 @@ function Scorecard({ m }) {
     {[['Batting',m.batting,['Runs','Balls','4s','6s'],['runs','balls','fours','sixes']],
       ['Bowling',m.bowling,['Balls','Runs','Wkts'],['legalBalls','runs','wickets']]].map(([label,stats,columns,fields]) =>
         <div key={label}><h3>{label}</h3>{Object.keys(stats ?? {}).length ? <table><thead><tr><th>Player</th>{columns.map(c => <th key={c}>{c}</th>)}</tr></thead>
-          <tbody>{Object.entries(stats).map(([player,s]) => <tr key={player}><th scope="row">{player}</th>{fields.map(f => <td key={f}>{s[f]}</td>)}</tr>)}</tbody></table> : <p>No figures yet.</p>}</div>)}</section>
+          <tbody>{Object.entries(stats).map(([player,s]) => <tr key={player}><th scope="row">{playerName(player)}</th>{fields.map(f => <td key={f}>{s[f]}</td>)}</tr>)}</tbody></table> : <p>No figures yet.</p>}</div>)}</section>
 }
 
 function App() {
@@ -80,7 +109,7 @@ function App() {
     <nav aria-label="Match views">{tabs.map(t => <button key={t} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}>{t}</button>)}</nav></div>
     <div id="panels" tabIndex={-1} className={'panels view-' + tab.toLowerCase()}>
       {match ? <React.Fragment key={match.cycle}>
-        <div className="live"><Feed balls={match.recentBalls}/></div>
+        <div className="live"><Feed balls={match.recentBalls.filter(b => b.cycle === match.cycle)}/></div>
         <div className="predict"><Predict key={privateKey} {...{match,status,account,events,selection,select}}/></div>
         <div className="scorecard"><Scorecard m={match}/></div>
         <div className="rank"><Rank cycle={match.cycle} {...{account,events}}/></div>
