@@ -19,7 +19,7 @@ async function readJson(path) {
         signal: AbortSignal.timeout(10000),
       })
       const body = await response.json()
-      return { status: response.status, body, started, received: Date.now() }
+      return { status: response.status, body, started, received: Date.now(), serverTime: response.headers.get('x-server-time') }
     } catch (error) {
       if (!remote || attempt >= 3) {
         throw new Error(`${path}: ${error.cause?.code ?? error.message}`, { cause: error })
@@ -35,9 +35,10 @@ async function clockBounds() {
   if (!remote) return { low: 0, high: 0 }
   let low = -Infinity, high = Infinity
   for (let i = 0; i < 5; i++) {
-    const { status, body, started, received } = await readJson('/api/matches/demo')
-    assert.equal(status, 200, 'Clock probe did not receive a match snapshot')
-    const serverTime = Date.parse(body.serverTime)
+    const { status, serverTime: raw, started, received } = await readJson('/api/health')
+    assert.equal(status, 200, 'Clock probe did not reach the server')
+    assert.ok(raw && Number.isSafeInteger(Number(raw)), 'Missing precise server clock')
+    const serverTime = Number(raw)
     low = Math.max(low, serverTime - received - 1)
     high = Math.min(high, serverTime - started + 1)
   }
@@ -154,6 +155,8 @@ async function verify() {
     reportCoverage()
   }
   const delays = []
+  const commitMs = new Map()
+  const transportUpperMs = []
   const after = await clockBounds()
   const offset = Math.max(before.high, after.high)
   const arrivals = new Map()
@@ -162,6 +165,10 @@ async function verify() {
     assert.deepEqual(rows.map(r => r.row.seq), [...new Set(rows.map(r => r.row.seq))].sort((a,b) => a-b))
     assert.ok(rows.every(r => r.live))
     for (const { row, received } of rows) {
+      if (Number.isFinite(row.fanoutAt)) {
+        commitMs.set(row.seq, row.fanoutAt - Date.parse(row.createdAt))
+        transportUpperMs.push(received + offset - row.fanoutAt)
+      }
       const times = arrivals.get(row.seq) ?? []
       times.push(received)
       arrivals.set(row.seq, times)
@@ -169,6 +176,10 @@ async function verify() {
     delays.push(...rows.map(r => r.received + offset - Date.parse(r.row.createdAt)))
   }
   delays.sort((a,b) => a-b)
+  if (commitMs.size) console.log('Latency components', {
+    measuredBalls: commitMs.size, maxBeforeFanoutMs: Math.max(...commitMs.values()),
+    maxAfterFanoutUpperMs: Math.max(...transportUpperMs)
+  })
   const spreads = [...arrivals.values()].map(times => Math.max(...times) - Math.min(...times)).sort((a,b) => a-b)
   console.log('Same-ball arrival spread across fans (independent of clock offset or database commit)', {
     p95Ms: spreads[Math.ceil(spreads.length * 0.95) - 1], maxMs: spreads.at(-1),

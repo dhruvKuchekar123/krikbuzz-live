@@ -11,7 +11,7 @@ export const app = express()
 app.disable('x-powered-by')
 
 app.get('/api/health', (_request, response) => {
-  response.set('Cache-Control', 'no-store').json({ status: 'ok' })
+  response.set('Cache-Control', 'no-store').set('X-Server-Time', String(Date.now())).json({ status: 'ok' })
 })
 
 app.use('/api', authRouter(users, process.env.JWT_SECRET?.trim(), demoStatus, (router, signedIn, parse) => {

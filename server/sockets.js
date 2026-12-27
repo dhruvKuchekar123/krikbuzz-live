@@ -34,7 +34,9 @@ export function attachSockets(server, store = atlas, events = ballEvents) {
       stream.end('HTTP/1.1 ' + error + '\r\nConnection: close\r\nContent-Length: 0\r\n\r\n')
       return
     }
-    hub.handleUpgrade(req, stream, buffer, socket => hub.emit('connection', socket, id, since))
+    stream.setKeepAlive(true, 10000)
+    hub.handleUpgrade(req, stream, buffer, socket =>
+      hub.emit('connection', socket, id, since, req.headers['x-railway-request-id']))
   })
 
   function sendLive(peer, seq, data) {
@@ -50,7 +52,7 @@ export function attachSockets(server, store = atlas, events = ballEvents) {
   function publish(ball) {
     const room = rooms.get(ball.matchId)
     if (!room) return
-    const data = JSON.stringify(ball)
+    const data = JSON.stringify({ ...ball, fanoutAt: Date.now() })
     for (const peer of room) {
       if (peer.socket.readyState !== WebSocket.OPEN) continue
       if (!peer.pending) sendLive(peer, ball.seq, data)
@@ -70,14 +72,20 @@ export function attachSockets(server, store = atlas, events = ballEvents) {
     }
   }
   events.on('update', publishUpdate)
-  hub.on('connection', async (socket, id, since) => {
+  hub.on('connection', async (socket, id, since, requestId) => {
     const room = rooms.get(id) ?? new Set()
     rooms.set(id, room)
-    const peer = { socket, last: since, pending: new Map(), lastPongAt: Date.now() }
+    const peer = { socket, requestId, last: since, pending: new Map(), lastPongAt: Date.now() }
     room.add(peer)
-    socket.on('error', () => socket.terminate())
+    socket.on('error', error => {
+      console.warn('WebSocket transport error', { requestId, code: error.code, lastSeqSent: peer.last })
+      socket.terminate()
+    })
     socket.on('pong', () => { peer.lastPongAt = Date.now() })
-    socket.once('close', () => {
+    socket.once('close', code => {
+      if (code === 1006) console.warn('Abnormal WebSocket close', {
+        requestId, lastSeqSent: peer.last, pongAgeMs: Date.now() - peer.lastPongAt
+      })
       room.delete(peer)
       if (!room.size) rooms.delete(id)
     })
@@ -111,8 +119,8 @@ export function attachSockets(server, store = atlas, events = ballEvents) {
     for (const room of rooms.values()) for (const peer of room) {
       if (peer.socket.readyState !== WebSocket.OPEN) continue
       if (Date.now() - peer.lastPongAt >= 30000) {
-        console.warn('WebSocket pong timeout', { lastSeqSent: peer.last, queuedBytes: peer.socket.bufferedAmount })
-        peer.socket.terminate()
+        console.warn('WebSocket pong timeout', { requestId: peer.requestId, lastSeqSent: peer.last, queuedBytes: peer.socket.bufferedAmount })
+        peer.socket.close(1013, 'Heartbeat timed out; reconnect from last sequence')
       } else {
         peer.socket.ping(String(peer.last ?? 0))
       }

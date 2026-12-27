@@ -61,7 +61,8 @@ try {
   token = (await request('/auth/login', { email: account.email, password: account.password })).token
   await request('/matches/demo/simulate', {}, 403)
   const pick = { innings: 1, over: 2, bucket: '6-10' }
-  const deliver = () => tick(mongoose.connection, 'demo', () => ({ type: 'shot', runs: 1 }), new Date(clock += 3000))
+  const cache = {}
+  const deliver = () => tick(mongoose.connection, 'demo', () => ({ type: 'shot', runs: 1 }), new Date(clock += 3000), cache)
   let clock = Date.now()
   await deliver()
   await request('/matches/demo/predictions', pick, 201)

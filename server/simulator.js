@@ -37,11 +37,11 @@ export async function prepareSimulation(db, matchId) {
   }, { upsert: true })
 }
 
-export async function tick(connection, matchId, choose, now = new Date()) {
+export async function tick(connection, matchId, choose, now = new Date(), cache) {
   const db = connection.db
   const matches = db.collection('matches')
-  const committed = await connection.transaction(async session => {
-    const saved = await matches.findOne({ _id: matchId }, { session })
+  const commit = cached => connection.transaction(async session => {
+    const saved = cached ?? await matches.findOne({ _id: matchId }, { session })
     if (!saved) throw new Error('Missing simulator snapshot')
     if (saved.nextBallAt > now) return { nextBallAt: saved.nextBallAt }
     const { state, ball, over } = advance(saved, choose)
@@ -58,8 +58,20 @@ export async function tick(connection, matchId, choose, now = new Date()) {
       refresh ||= changed > 0
     }
     await persistDelivery(connection, session, saved, snapshot, frame, over, nextBallAt)
-    return { nextBallAt, frame, refresh }
+    return { nextBallAt, frame, refresh, snapshot: { ...snapshot, nextBallAt } }
   }, { writeConcern: { w: 'majority' } })
+  let committed
+  if (cache?.snapshot) {
+    try {
+      committed = await commit(cache.snapshot)
+    } catch {
+      // A prediction or overlapping instance can invalidate the optimistic lock.
+      // Re-read authoritative state after the failed transaction aborts.
+      cache.snapshot = undefined
+    }
+  }
+  committed ??= await commit()
+  if (cache && committed.snapshot) cache.snapshot = committed.snapshot
   if (committed.frame) ballEvents.emit('ball', committed.frame)
   if (committed.refresh) {
     const { cycle } = committed.frame
@@ -82,10 +94,11 @@ async function launch() {
   const connection = mongoose.connection
   if (connection.readyState !== 1) throw new Error('Database unavailable')
   await prepareSimulation(connection.db, 'demo')
+  const cache = {}
   async function loop() {
     let delay = 1000
     try {
-      const deadline = await tick(connection, 'demo')
+      const deadline = await tick(connection, 'demo', undefined, new Date(), cache)
       delay = Math.max(1, deadline - Date.now())
     } catch (error) { console.error('Simulator tick failed', error.name, error.code) }
     setTimeout(loop, delay).unref()

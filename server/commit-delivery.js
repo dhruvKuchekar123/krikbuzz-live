@@ -6,7 +6,8 @@ export async function persistDelivery(connection, session, saved, snapshot, fram
   const namespace = collection => connection.db.databaseName + '.' + collection
   const operations = [
     { namespace: namespace('matches'), name: 'replaceOne',
-      filter: { _id: matchId, lastSeq: saved.lastSeq }, replacement: { ...snapshot, nextBallAt } },
+      filter: { _id: matchId, lastSeq: saved.lastSeq, stateVersion: saved.stateVersion ?? null },
+      replacement: { ...snapshot, nextBallAt } },
     { namespace: namespace('balls'), name: 'insertOne', document: { ...frame } },
     { namespace: namespace('innings'), name: 'replaceOne',
       filter: identity, replacement: snapshot, upsert: true },
