@@ -29,7 +29,9 @@ Keep a second browser profile open to show fan chat. Use a fresh fan account.
 |---|---|
 | Public history | 180 deliveries ending at 52311, no cursor gaps, no mismatches for runs, wickets or legal balls within innings. Maximum creation gap 2,504 ms. All 180 had commentary. |
 | Public prediction | Cycle 219, innings 2, over 9. The 6-10 pick earned 10 points for 9 runs. A duplicate returned 409. The live leaderboard updated. |
-| Chat and Ask | Approved chat arrived by WebSocket. Six concurrent abusive requests produced five 422 responses and one 429. Top scorer returned IND-03 with 50 runs during the test. A future outcome was refused. |
+| Chat and Ask | Approved chat arrived by WebSocket. Six concurrent abusive requests produced five 422 responses and one 429. A future outcome was refused. |
+| Player questions | In cycle 243, English and Hinglish questions both returned Sipho Nkosi with 19 runs off 8 balls and Andre Venter with 4 wickets. The batting figures and replay confirmed the answers. Use a player from the current scorecard during the demo. Ambiguous names prompt clarification. |
+| Team rotation | Australia finished at 153/10 on sequence 53481. England vs New Zealand started on 53482. The open browser switched fixtures without a manual refresh. |
 | Browser | Edge at 320, 390, 768 and 1440 pixels opened all five tabs without horizontal overflow. Signup, login and Escape worked. During an 11-second offline check the last score stayed visible and the client received 52295 through 52302 after reconnecting. |
 | Automated checks | 40 default tests passed. The conditional prediction integration test also passed on a disposable MongoDB 8 replica set. Production build passed. |
 
@@ -60,4 +62,4 @@ events through Redis, and recover gaps from durable MongoDB history. Bound slow-
 Check that the snapshot sequence advances and the live page receives a new delivery.
 Health alone only verifies HTTP availability. Railway outbound addresses can rotate after deployment.
 If matches return 503, compare the current service egress with the temporary Atlas entry and its expiry.
-The current Atlas entry expires on 1 January 2027 at 15:42:10 UTC. Check free hosting and AI quotas before the demo.
+Check the expiry of the entry matching the active Railway replica. Older entries may have different expiry dates. Check free hosting and AI quotas before the demo.
